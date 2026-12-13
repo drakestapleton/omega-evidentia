@@ -103,6 +103,7 @@ const K_ERR_TRUST_COMP  ulong 77
 const K_ERR_STRICT_POS  ulong 78
 const K_ERR_LARGE_ELIM  ulong 79
 const K_ERR_CAPACITY    ulong 80
+const K_ERR_ARITH_OVF   ulong 83
 
 const MAX_LVL           ulong 4096
 const MAX_EXP           ulong 65536
@@ -128,6 +129,9 @@ global pathInLen        ulong 1
 global pathMan          uchar 512
 global pathManLen       ulong 1
 global hasMan           ulong 1
+global pathOut          uchar 512
+global pathOutLen       ulong 1
+global emitExploitId    ulong 1
 
 note SHA-256 state and scratch
 global shaK             uint 64
@@ -139,8 +143,9 @@ global selfSha          uchar 32
 global proofSha         uchar 32
 global selfIo           uchar 65536
 
-note Expanded arenas (bounds-checked, rc=80 on breach)
+note Expanded arenas (bounds-checked, rc=80 on breach; checked arith rc=83)
 global kCapErr          ulong 1
+global kArithOvf        ulong 1
 global kOptinMask       ulong 1
 
 global lvKind           ulong 4096
@@ -224,6 +229,12 @@ text tFlagNegTrust      "--neg-trust-compiler"
 text tFlagNegStrictP    "--neg-non-strict-pos"
 text tFlagNegLargeE     "--neg-large-elim"
 text tFlagNegCap        "--neg-capacity"
+text tFlagNegIllDef     "--neg-ill-typed-def"
+text tFlagNegSpoofP     "--neg-spoof-propext"
+text tFlagNegNatOvf     "--neg-nat-overflow"
+text tFlagNegIntOvf     "--neg-int-overflow"
+text tFlagNegNonSort    "--neg-non-sort-type"
+text tFlagEmitExpl      "--emit-exploit"
 
 text tKeySorry          "\"sorryAx\""
 text tKeyRedB           "\"ofReduceBool\""
@@ -252,7 +263,7 @@ text tHdrSelf           "=== EVIDENTIA_KERNEL (PURE OM-2 DEDUCTIVE OMEV01 KERNEL
 text tSelfS0            "[STAGE 0] Promoted SU(3) 8/8 CIC Baseline Theorems via OMEV01: PASS\n"
 text tSelfS1            "[STAGE 1] General Inductives (Bool/Nat/And/Or/Interval) + Farkas Certificates: PASS\n"
 text tSelfS2            "[STAGE 2] Default-Zero Transitive Axiom Audit + Opt-In Mask Check: PASS\n"
-text tSelfS3            "[STAGE 3] 10/10 Binary OMEV01 Negative Controls (rc=71..80): PASS\n"
+text tSelfS3            "[STAGE 3] 15/15 Binary OMEV01 Negative Controls (rc=71..83): PASS\n"
 text tSelfPass          "EVIDENTIA_KERNEL: PASS kernel_sha256="
 text tSelfFail          "EVIDENTIA_KERNEL: FAIL rc="
 
@@ -285,6 +296,10 @@ text tNmThmBase         "base_ax_thm"
 text tNmThmDep          "dep_chain_thm"
 text tNmThmTest         "test_thm"
 text tNmThmNeg          "neg_ctrl_thm"
+text tNmDefBad          "bad"
+text tNmAxPropext       "propext"
+text tEmitOk            "EVIDENTIA_EXPLOIT_EMITTED: id="
+text tEmitBytes         " bytes="
 
 note =========================================================================
 note Buffered Stdout & Manifest Output
@@ -910,6 +925,14 @@ fn ex_eq_refl ty ulong x ulong to ulong
   ret ex_app ex_app ex_const CID_EQ_REFL 0 ty x
 end
 
+fn mk_canonical_propext_ty to ulong
+  prop = ex_sort 0
+  a_imp_b = ex_forall ex_bvar 1 ex_bvar 1
+  b_imp_a = ex_forall ex_bvar 1 ex_bvar 3
+  ret_eq = ex_eq_ty prop ex_bvar 3 ex_bvar 2
+  ret ex_forall prop ex_forall prop ex_forall a_imp_b ex_forall b_imp_a ret_eq
+end
+
 fn is_bin_ex k ulong to ulong
   if eq k EX_APP
     ret 1
@@ -1185,9 +1208,132 @@ note =========================================================================
 note Iterative WHNF (Beta + Zeta + Delta + Iota Nat/Bool/Int) & DefEq
 note =========================================================================
 
+fn i64_add_chk a long b long to long
+  imax = long 9223372036854775807
+  imin = sub long -9223372036854775807 long 1
+  if gt b long 0
+    if gt a sub imax b
+      put kArithOvf 0 1
+      ret long 0
+    end
+  else
+    if lt b long 0
+      if lt a sub imin b
+        put kArithOvf 0 1
+        ret long 0
+      end
+    end
+  end
+  ret add a b
+end
+
+fn i64_sub_chk a long b long to long
+  imax = long 9223372036854775807
+  imin = sub long -9223372036854775807 long 1
+  if lt b long 0
+    if gt a add imax b
+      put kArithOvf 0 1
+      ret long 0
+    end
+  else
+    if gt b long 0
+      if lt a add imin b
+        put kArithOvf 0 1
+        ret long 0
+      end
+    end
+  end
+  ret sub a b
+end
+
+fn i64_neg_chk a long to long
+  imin = sub long -9223372036854775807 long 1
+  if eq a imin
+    put kArithOvf 0 1
+    ret long 0
+  end
+  ret neg a
+end
+
+fn i64_mul_chk a long b long to long
+  if or eq a long 0 eq b long 0
+    ret long 0
+  end
+  imin = sub long -9223372036854775807 long 1
+  if eq a imin
+    if eq b long 1
+      ret imin
+    end
+    put kArithOvf 0 1
+    ret long 0
+  end
+  if eq b imin
+    if eq a long 1
+      ret imin
+    end
+    put kArithOvf 0 1
+    ret long 0
+  end
+  ua = ulong 0
+  if gt a long 0
+    ua = ulong a
+  else
+    ua = ulong neg a
+  end
+  ub = ulong 0
+  if gt b long 0
+    ub = ulong b
+  else
+    ub = ulong neg b
+  end
+  sameSign = ulong 0
+  if gt a long 0
+    if gt b long 0
+      sameSign = 1
+    end
+  else
+    if lt b long 0
+      sameSign = 1
+    end
+  end
+  if eq sameSign 1
+    if gt ua div ulong 9223372036854775807 ub
+      put kArithOvf 0 1
+      ret long 0
+    end
+    ret long mul ua ub
+  end
+  if gt ua div ulong 0x8000000000000000 ub
+    put kArithOvf 0 1
+    ret long 0
+  end
+  p = mul ua ub
+  if eq p ulong 0x8000000000000000
+    ret imin
+  end
+  ret neg long p
+end
+
 fn u64_pow b ulong e ulong to ulong
+  if eq e 0
+    ret 1
+  end
+  if eq b 0
+    ret 0
+  end
+  if eq b 1
+    ret 1
+  end
+  if gt e 63
+    put kArithOvf 0 1
+    ret 0
+  end
   r = ulong 1
   for i ulong e bound 64
+    if gt r div ulong 0xffffffffffffffff b
+      put kArithOvf 0 1
+      ret 0
+    end
     r = mul r b
   end
   ret r
@@ -1195,6 +1341,10 @@ end
 
 fn eval_nat_bin k ulong va ulong vb ulong to ulong
   if eq k EX_ADD
+    if gt va sub ulong 0xffffffffffffffff vb
+      put kArithOvf 0 1
+      ret 0
+    end
     ret ex_nat add va vb
   end
   if eq k EX_NSUB
@@ -1204,10 +1354,20 @@ fn eval_nat_bin k ulong va ulong vb ulong to ulong
     ret ex_nat 0
   end
   if eq k EX_MUL
+    if ne vb 0
+      if gt va div ulong 0xffffffffffffffff vb
+        put kArithOvf 0 1
+        ret 0
+      end
+    end
     ret ex_nat mul va vb
   end
   if eq k EX_POW
-    ret ex_nat u64_pow va vb
+    p = u64_pow va vb
+    if ne get kArithOvf 0 0
+      ret 0
+    end
+    ret ex_nat p
   end
   if eq k EX_BLE
     if le va vb
@@ -1246,13 +1406,25 @@ fn eval_int_bin k ulong ua ulong ub ulong to ulong
   sa = u64_to_i64 ua
   sb = u64_to_i64 ub
   if eq k EX_IADD
-    ret ex_int_u i64_to_u64 add sa sb
+    r = i64_add_chk sa sb
+    if ne get kArithOvf 0 0
+      ret 0
+    end
+    ret ex_int_u i64_to_u64 r
   end
   if eq k EX_ISUB
-    ret ex_int_u i64_to_u64 sub sa sb
+    r = i64_sub_chk sa sb
+    if ne get kArithOvf 0 0
+      ret 0
+    end
+    ret ex_int_u i64_to_u64 r
   end
   if eq k EX_IMUL
-    ret ex_int_u i64_to_u64 mul sa sb
+    r = i64_mul_chk sa sb
+    if ne get kArithOvf 0 0
+      ret 0
+    end
+    ret ex_int_u i64_to_u64 r
   end
   if eq k EX_ILE
     if le sa sb
@@ -1832,16 +2004,10 @@ fn audit_expr_full root ulong curDi ulong optinMask ulong to ulong
         put declUsedAx curDi or get declUsedAx curDi AX_BIT_PROPEXT
       end
       if eq cid CID_AX_CHOICE
-        if eq and optinMask AX_BIT_CHOICE 0
-          ret K_ERR_UNDECL_AX
-        end
-        put declUsedAx curDi or get declUsedAx curDi AX_BIT_CHOICE
+        ret K_ERR_UNDECL_AX
       end
       if eq cid CID_AX_QUOT
-        if eq and optinMask AX_BIT_QUOT 0
-          ret K_ERR_UNDECL_AX
-        end
-        put declUsedAx curDi or get declUsedAx curDi AX_BIT_QUOT
+        ret K_ERR_UNDECL_AX
       end
       if ge cid CID_USER_BASE
         ref = sub cid CID_USER_BASE
@@ -1928,11 +2094,22 @@ fn fk_add_lin_expr root ulong initSign long to ulong
   while gt sp 0 bound 256
     sp = sub sp 1
     e = whnf get fkStE sp
+    if ne get kArithOvf 0 0
+      ret K_ERR_ARITH_OVF
+    end
     sg = get fkStSign sp
     k = get exKind e
     if eq k EX_INT
       v = u64_to_i64 get exA e
-      put fkTmp 0 add get fkTmp 0 mul sg v
+      p = i64_mul_chk sg v
+      if ne get kArithOvf 0 0
+        ret K_ERR_ARITH_OVF
+      end
+      s = i64_add_chk get fkTmp 0 p
+      if ne get kArithOvf 0 0
+        ret K_ERR_ARITH_OVF
+      end
+      put fkTmp 0 s
     else
       if eq k EX_FVAR
         fid = get exA e
@@ -1949,7 +2126,11 @@ fn fk_add_lin_expr root ulong initSign long to ulong
         if ne get exA ty CID_INT
           ret K_ERR_TYPE
         end
-        put fkTmp add fid 1 add get fkTmp add fid 1 sg
+        s = i64_add_chk get fkTmp add fid 1 sg
+        if ne get kArithOvf 0 0
+          ret K_ERR_ARITH_OVF
+        end
+        put fkTmp add fid 1 s
       else
         if eq k EX_IADD
           put fkStE sp get exA e
@@ -1959,25 +2140,40 @@ fn fk_add_lin_expr root ulong initSign long to ulong
           sp = add sp 2
         else
           if eq k EX_ISUB
+            nsg = i64_neg_chk sg
+            if ne get kArithOvf 0 0
+              ret K_ERR_ARITH_OVF
+            end
             put fkStE sp get exA e
             put fkStSign sp sg
             put fkStE add sp 1 get exB e
-            put fkStSign add sp 1 neg sg
+            put fkStSign add sp 1 nsg
             sp = add sp 2
           else
             if eq k EX_IMUL
               ea = whnf get exA e
               eb = whnf get exB e
+              if ne get kArithOvf 0 0
+                ret K_ERR_ARITH_OVF
+              end
               if eq get exKind ea EX_INT
                 c = u64_to_i64 get exA ea
+                p = i64_mul_chk sg c
+                if ne get kArithOvf 0 0
+                  ret K_ERR_ARITH_OVF
+                end
                 put fkStE sp eb
-                put fkStSign sp mul sg c
+                put fkStSign sp p
                 sp = add sp 1
               else
                 if eq get exKind eb EX_INT
                   c = u64_to_i64 get exA eb
+                  p = i64_mul_chk sg c
+                  if ne get kArithOvf 0 0
+                    ret K_ERR_ARITH_OVF
+                  end
                   put fkStE sp ea
-                  put fkStSign sp mul sg c
+                  put fkStSign sp p
                   sp = add sp 1
                 else
                   ret K_ERR_TYPE
@@ -2000,6 +2196,9 @@ note Int.gt A B => A - B - 1 >= 0; Int.lt A B => B - A - 1 >= 0.
 fn fk_parse_ineq propE ulong to ulong
   fk_zero_tmp
   p = whnf propE
+  if ne get kArithOvf 0 0
+    ret K_ERR_ARITH_OVF
+  end
   if ne get exKind p EX_APP
     ret K_ERR_TYPE
   end
@@ -2105,12 +2304,23 @@ fn check_farkas_node e ulong to ulong
       end
       lm = long mult
       for j ulong 17
-        put fkAcc j add get fkAcc j mul lm get fkTmp j
+        p = i64_mul_chk lm get fkTmp j
+        if ne get kArithOvf 0 0
+          ret K_ERR_ARITH_OVF
+        end
+        s = i64_add_chk get fkAcc j p
+        if ne get kArithOvf 0 0
+          ret K_ERR_ARITH_OVF
+        end
+        put fkAcc j s
       end
     end
   end
   note Case 1: goal is False (contradiction: Acc[1..16] == 0 and Acc[0] < 0)
   gw = whnf goal
+  if ne get kArithOvf 0 0
+    ret K_ERR_ARITH_OVF
+  end
   if eq get exKind gw EX_CONST
     if eq get exA gw CID_FALSE
       for j ulong 16
@@ -2144,8 +2354,64 @@ note =========================================================================
 note Iterative Bidirectional Type Inference (Zero Recursion -> call_cycles=0)
 note =========================================================================
 
+fn is_valid_dom_type tyA ulong to ulong
+  k = get exKind tyA
+  if eq k EX_SORT
+    ret 1
+  end
+  if eq k EX_FORALL
+    ret 1
+  end
+  if eq k EX_IND
+    ret 1
+  end
+  if eq k EX_FVAR
+    ret 1
+  end
+  if eq k EX_CONST
+    cid = get exA tyA
+    if or eq cid CID_NAT or eq cid CID_BOOL or eq cid CID_INT or eq cid CID_FALSE eq cid CID_TRUE
+      ret 1
+    end
+  end
+  if eq k EX_APP
+    h = tyA
+    for step ulong 16
+      if eq get exKind h EX_APP
+        h = get exA h
+      else
+        break
+      end
+    end
+    if eq get exKind h EX_CONST
+      cid = get exA h
+      if or eq cid CID_PROP_EQ or eq cid CID_AND or eq cid CID_NOT or eq cid CID_INT_GE or eq cid CID_INT_LE or eq cid CID_INT_GT or eq cid CID_INT_LT or eq cid CID_NAT_LE or eq cid CID_NAT_LT or eq cid CID_NAT_GE eq cid CID_NAT_GT
+        ret 1
+      end
+    end
+    if eq get exKind h EX_IND
+      ret 1
+    end
+  end
+  ret 0
+end
+
 fn infer_leaf e ulong to ulong
   k = get exKind e
+  if eq k EX_FORALL
+    curF = e
+    for step ulong 64
+      if eq get exKind curF EX_FORALL
+        if eq is_valid_dom_type get exA curF 0
+          ret add ERR_SENTINEL K_ERR_TYPE
+        end
+        curF = get exB curF
+      else
+        break
+      end
+    end
+    ret ex_sort 0
+  end
   if eq k EX_FVAR
     fid = get exA e
     if ge fid get ctxCnt 0
@@ -2197,6 +2463,12 @@ fn infer_leaf e ulong to ulong
     if eq cid CID_CUSTOM_AX
       ret add ERR_SENTINEL K_ERR_UNDECL_AX
     end
+    if eq cid CID_AX_PROPEXT
+      ret mk_canonical_propext_ty
+    end
+    if or eq cid CID_AX_CHOICE eq cid CID_AX_QUOT
+      ret add ERR_SENTINEL K_ERR_UNDECL_AX
+    end
     if eq cid CID_TRUE_INTRO
       ret ex_const CID_TRUE 0
     end
@@ -2239,6 +2511,92 @@ fn check_app_spine head ulong base ulong nArgs ulong to ulong
   hk = get exKind head
   if eq hk EX_CONST
     cid = get exA head
+    if eq cid CID_PROP_EQ
+      if ne nArgs 3
+        ret add ERR_SENTINEL K_ERR_TYPE
+      end
+      tyArg = get appArgs base
+      tTy = get infArgTys base
+      if ne get exKind whnf tTy EX_SORT
+        ret add ERR_SENTINEL K_ERR_TYPE
+      end
+      tLhs = get infArgTys add base 1
+      tRhs = get infArgTys add base 2
+      if eq is_defeq tLhs tyArg 0
+        ret add ERR_SENTINEL K_ERR_TYPE
+      end
+      if eq is_defeq tRhs tyArg 0
+        ret add ERR_SENTINEL K_ERR_TYPE
+      end
+      ret ex_sort 0
+    end
+    if eq cid CID_AND
+      if ne nArgs 2
+        ret add ERR_SENTINEL K_ERR_TYPE
+      end
+      if ne get exKind whnf get infArgTys base EX_SORT
+        ret add ERR_SENTINEL K_ERR_TYPE
+      end
+      if ne get exKind whnf get infArgTys add base 1 EX_SORT
+        ret add ERR_SENTINEL K_ERR_TYPE
+      end
+      ret ex_sort 0
+    end
+    if eq cid CID_NOT
+      if ne nArgs 1
+        ret add ERR_SENTINEL K_ERR_TYPE
+      end
+      if ne get exKind whnf get infArgTys base EX_SORT
+        ret add ERR_SENTINEL K_ERR_TYPE
+      end
+      ret ex_sort 0
+    end
+    if ge cid CID_INT_GE
+      if le cid CID_INT_LT
+        if ne nArgs 2
+          ret add ERR_SENTINEL K_ERR_TYPE
+        end
+        intTy = ex_const CID_INT 0
+        if eq is_defeq get infArgTys base intTy 0
+          ret add ERR_SENTINEL K_ERR_TYPE
+        end
+        if eq is_defeq get infArgTys add base 1 intTy 0
+          ret add ERR_SENTINEL K_ERR_TYPE
+        end
+        ret ex_sort 0
+      end
+    end
+    if ge cid CID_NAT_LE
+      if le cid CID_NAT_GT
+        if ne nArgs 2
+          ret add ERR_SENTINEL K_ERR_TYPE
+        end
+        natTy = ex_const CID_NAT 0
+        if eq is_defeq get infArgTys base natTy 0
+          ret add ERR_SENTINEL K_ERR_TYPE
+        end
+        if eq is_defeq get infArgTys add base 1 natTy 0
+          ret add ERR_SENTINEL K_ERR_TYPE
+        end
+        ret ex_sort 0
+      end
+    end
+    if eq cid CID_AX_PROPEXT
+      curTy = mk_canonical_propext_ty
+      for j ulong nArgs bound 32
+        curTy = whnf curTy
+        if ne get exKind curTy EX_FORALL
+          ret add ERR_SENTINEL K_ERR_TYPE
+        end
+        dom = get exA curTy
+        tA = get infArgTys add base j
+        if eq is_defeq tA dom 0
+          ret add ERR_SENTINEL K_ERR_TYPE
+        end
+        curTy = ex_subst get exB curTy 0 get appArgs add base j
+      end
+      ret curTy
+    end
     if eq cid CID_EQ_REFL
       if ne nArgs 2
         ret add ERR_SENTINEL K_ERR_TYPE
@@ -2313,6 +2671,50 @@ fn check_app_spine head ulong base ulong nArgs ulong to ulong
       end
       ret curTy
     end
+  end
+  if eq hk EX_IND
+    iid = get exA head
+    if ge iid get indCnt 0
+      ret add ERR_SENTINEL K_ERR_TYPE
+    end
+    curTy = whnf get indTy iid
+    for j ulong nArgs bound 32
+      curTy = whnf curTy
+      if ne get exKind curTy EX_FORALL
+        ret add ERR_SENTINEL K_ERR_TYPE
+      end
+      dom = get exA curTy
+      tA = get infArgTys add base j
+      if eq is_defeq tA dom 0
+        ret add ERR_SENTINEL K_ERR_TYPE
+      end
+      curTy = ex_subst get exB curTy 0 get appArgs add base j
+    end
+    ret curTy
+  end
+  if eq hk EX_CTOR
+    iid = get exA head
+    ci = get exB head
+    if ge iid get indCnt 0
+      ret add ERR_SENTINEL K_ERR_TYPE
+    end
+    if ge ci get indNCtor iid
+      ret add ERR_SENTINEL K_ERR_TYPE
+    end
+    curTy = whnf get indCtors add mul iid 8 ci
+    for j ulong nArgs bound 32
+      curTy = whnf curTy
+      if ne get exKind curTy EX_FORALL
+        ret add ERR_SENTINEL K_ERR_TYPE
+      end
+      dom = get exA curTy
+      tA = get infArgTys add base j
+      if eq is_defeq tA dom 0
+        ret add ERR_SENTINEL K_ERR_TYPE
+      end
+      curTy = ex_subst get exB curTy 0 get appArgs add base j
+    end
+    ret curTy
   end
   if eq hk EX_REC
     iid = get exA head
@@ -2501,48 +2903,6 @@ fn infer_body_iter root ulong to ulong
   ret get infRes 0
 end
 
-fn is_valid_dom_type tyA ulong to ulong
-  k = get exKind tyA
-  if eq k EX_SORT
-    ret 1
-  end
-  if eq k EX_FORALL
-    ret 1
-  end
-  if eq k EX_IND
-    ret 1
-  end
-  if eq k EX_FVAR
-    ret 1
-  end
-  if eq k EX_CONST
-    cid = get exA tyA
-    if or eq cid CID_NAT or eq cid CID_BOOL or eq cid CID_INT or eq cid CID_FALSE eq cid CID_TRUE
-      ret 1
-    end
-  end
-  if eq k EX_APP
-    h = tyA
-    for step ulong 16
-      if eq get exKind h EX_APP
-        h = get exA h
-      else
-        break
-      end
-    end
-    if eq get exKind h EX_CONST
-      cid = get exA h
-      if or eq cid CID_PROP_EQ or eq cid CID_AND or eq cid CID_NOT or eq cid CID_INT_GE or eq cid CID_INT_LE or eq cid CID_INT_GT or eq cid CID_INT_LT or eq cid CID_NAT_LE or eq cid CID_NAT_LT or eq cid CID_NAT_GE eq cid CID_NAT_GT
-        ret 1
-      end
-    end
-    if eq get exKind h EX_IND
-      ret 1
-    end
-  end
-  ret 0
-end
-
 fn rewrap_forall resIn ulong baseCtx ulong nBind ulong to ulong
   resTy = resIn
   i = nBind
@@ -2560,6 +2920,37 @@ fn infer_type root ulong to ulong
   cur = root
   baseCtx = get ctxCnt 0
   nBind = ulong 0
+  if eq get exKind cur EX_FORALL
+    for step ulong 64
+      if eq get exKind cur EX_FORALL
+        tyA = get exA cur
+        if eq is_valid_dom_type tyA 0
+          put ctxCnt 0 baseCtx
+          ret add ERR_SENTINEL K_ERR_TYPE
+        end
+        fid = get ctxCnt 0
+        if ge fid MAX_CTX
+          put kCapErr 0 1
+          put ctxCnt 0 baseCtx
+          ret add ERR_SENTINEL K_ERR_CAPACITY
+        end
+        put ctxTy fid tyA
+        put ctxCnt 0 add fid 1
+        cur = ex_subst get exB cur 0 ex_fvar fid
+      else
+        break
+      end
+    end
+    resTyF = infer_body_iter cur
+    put ctxCnt 0 baseCtx
+    if ge resTyF ERR_SENTINEL
+      ret resTyF
+    end
+    if ne get exKind whnf resTyF EX_SORT
+      ret add ERR_SENTINEL K_ERR_TYPE
+    end
+    ret resTyF
+  end
   for step ulong 64
     if eq get exKind cur EX_LAM
       tyA = get exA cur
@@ -2596,10 +2987,20 @@ fn check_single_thm claimedTy ulong proofVal ulong to ulong
   if ne get kCapErr 0 0
     ret K_ERR_CAPACITY
   end
+  if ne get kArithOvf 0 0
+    ret K_ERR_ARITH_OVF
+  end
   if ge inferred ERR_SENTINEL
     ret sub inferred ERR_SENTINEL
   end
-  if eq is_defeq inferred claimedTy 0
+  eqOk = is_defeq inferred claimedTy
+  if ne get kCapErr 0 0
+    ret K_ERR_CAPACITY
+  end
+  if ne get kArithOvf 0 0
+    ret K_ERR_ARITH_OVF
+  end
+  if eq eqOk 0
     if eq get exKind whnf inferred EX_SORT
       if eq get exKind whnf claimedTy EX_SORT
         ret K_ERR_TYPE
@@ -2755,6 +3156,26 @@ fn verify_all_decls optinMask ulong to ulong
     if ne rcT K_OK
       ret rcT
     end
+    tySort = infer_type tyE
+    if ne get kCapErr 0 0
+      ret K_ERR_CAPACITY
+    end
+    if ne get kArithOvf 0 0
+      ret K_ERR_ARITH_OVF
+    end
+    if ge tySort ERR_SENTINEL
+      ret sub tySort ERR_SENTINEL
+    end
+    tySortW = whnf tySort
+    if ne get kCapErr 0 0
+      ret K_ERR_CAPACITY
+    end
+    if ne get kArithOvf 0 0
+      ret K_ERR_ARITH_OVF
+    end
+    if ne get exKind tySortW EX_SORT
+      ret K_ERR_TYPE
+    end
     if eq dk DECL_AXIOM
       ak = get declAxKind i
       if eq ak 90
@@ -2770,23 +3191,21 @@ fn verify_all_decls optinMask ulong to ulong
         if eq and optinMask AX_BIT_PROPEXT 0
           ret K_ERR_UNDECL_AX
         end
+        pxTy = mk_canonical_propext_ty
+        pxOk = is_defeq tyE pxTy
+        if ne get kCapErr 0 0
+          ret K_ERR_CAPACITY
+        end
+        if ne get kArithOvf 0 0
+          ret K_ERR_ARITH_OVF
+        end
+        if eq pxOk 0
+          ret K_ERR_UNDECL_AX
+        end
         put declUsedAx i or get declUsedAx i AX_BIT_PROPEXT
       else
-        if eq ak 2
-          if eq and optinMask AX_BIT_CHOICE 0
-            ret K_ERR_UNDECL_AX
-          end
-          put declUsedAx i or get declUsedAx i AX_BIT_CHOICE
-        else
-          if eq ak 3
-            if eq and optinMask AX_BIT_QUOT 0
-              ret K_ERR_UNDECL_AX
-            end
-            put declUsedAx i or get declUsedAx i AX_BIT_QUOT
-          else
-            ret K_ERR_UNDECL_AX
-          end
-        end
+        note OMEV01 lacks built-in Nonempty/Quot primitives; choice (ak=2) and Quot.sound (ak=3) require OMEV02
+        ret K_ERR_UNDECL_AX
       end
       put declStatus i 1
     else
@@ -2798,11 +3217,9 @@ fn verify_all_decls optinMask ulong to ulong
         if ne rcV K_OK
           ret rcV
         end
-        if eq dk DECL_THEOREM
-          rcC = check_single_thm tyE valE
-          if ne rcC K_OK
-            ret rcC
-          end
+        rcC = check_single_thm tyE valE
+        if ne rcC K_OK
+          ret rcC
         end
         put declStatus i 1
       else
@@ -2815,6 +3232,7 @@ end
 
 fn verify_omev_buf bufLen ulong to ulong
   put kCapErr 0 0
+  put kArithOvf 0 0
   put ctxCnt 0 0
   if lt bufLen 80
     ret K_ERR_CORRUPT
@@ -2964,6 +3382,7 @@ note =========================================================================
 
 fn reset_arenas to void
   put kCapErr 0 0
+  put kArithOvf 0 0
   put lvCnt 0 0
   put exCnt 0 0
   put indCnt 0 0
@@ -3093,15 +3512,54 @@ fn serialize_arenas_to_inbuf optinMask ulong to ulong
 end
 
 note =========================================================================
-note Built-In Real Binary Negative Controls (rc=71..80)
+note Built-In Real Binary Negative Controls (rc=71..83) & Exploit Emitters
 note =========================================================================
 
+fn build_exploit_inbuf eid ulong to ulong
+  reset_arenas
+  falseT = ex_const CID_FALSE 0
+  natT = ex_const CID_NAT 0
+  if eq eid 1
+    note Exploit 1: ill-typed DECL_DEF bad : False := True.intro; thm : False := bad
+    d0 = add_decl_rec tNmDefBad DECL_DEF 0 falseT ex_const CID_TRUE_INTRO 0
+    d1 = add_decl_rec tNmThmNeg DECL_THEOREM 0 falseT ex_const add CID_USER_BASE d0 0
+    ret serialize_arenas_to_inbuf 0
+  end
+  if eq eid 2
+    note Exploit 2: spoofed propext DECL_AXIOM propext ak=1 : False with AX_BIT_PROPEXT set
+    d0 = add_decl_rec tNmAxPropext DECL_AXIOM 1 falseT 0
+    d1 = add_decl_rec tNmThmNeg DECL_THEOREM 0 falseT ex_const add CID_USER_BASE d0 0
+    ret serialize_arenas_to_inbuf AX_BIT_PROPEXT
+  end
+  if eq eid 3
+    note Exploit 3: Nat u64 overflow Eq.refl 0 claiming (2^63 + 2^63) = 0
+    half = ulong 0x8000000000000000
+    lhs = ex_mk EX_ADD ex_nat half ex_nat half 0
+    d0 = add_decl_rec tNmThmNeg DECL_THEOREM 0 ex_eq_ty natT lhs ex_nat 0 ex_eq_refl natT ex_nat 0
+    ret serialize_arenas_to_inbuf 0
+  end
+  ret 0
+end
+
 fn build_and_run_neg kind ulong to ulong
+  if eq kind 176
+    sz = build_exploit_inbuf 1
+    ret verify_omev_buf sz
+  end
+  if eq kind 273
+    sz = build_exploit_inbuf 2
+    ret verify_omev_buf sz
+  end
+  if eq kind 83
+    sz = build_exploit_inbuf 3
+    ret verify_omev_buf sz
+  end
   reset_arenas
   prop = ex_sort 0
   ty1 = ex_sort 1
   natT = ex_const CID_NAT 0
   boolT = ex_const CID_BOOL 0
+  intT = ex_const CID_INT 0
   eq12 = ex_eq_ty natT ex_nat 1 ex_nat 2
   optin = ulong 0
 
@@ -3116,8 +3574,9 @@ fn build_and_run_neg kind ulong to ulong
   end
   if eq kind 173
     note Unopted propext used transitively through dep_chain_thm -> rc=73
-    d0 = add_decl_rec tNmThmBase DECL_AXIOM 1 prop 0
-    d1 = add_decl_rec tNmThmDep DECL_THEOREM 0 prop ex_const add CID_USER_BASE d0 0
+    pxTy = mk_canonical_propext_ty
+    d0 = add_decl_rec tNmThmBase DECL_AXIOM 1 pxTy 0
+    d1 = add_decl_rec tNmThmDep DECL_THEOREM 0 pxTy ex_const add CID_USER_BASE d0 0
   end
   if eq kind 74
     d = add_decl_rec tNmThmNeg DECL_THEOREM 0 ex_eq_ty natT ex_nat 2 ex_nat 2 ex_eq_refl natT ex_nat 2
@@ -3129,6 +3588,11 @@ fn build_and_run_neg kind ulong to ulong
   if eq kind 75
     note Ill-typed App: (fun x : Nat => x) true
     d = add_decl_rec tNmThmNeg DECL_THEOREM 0 natT ex_app ex_lam natT ex_bvar 0 ex_bool 1
+  end
+  if eq kind 175
+    note Non-sort declaration type: type_expr = EX_NAT 42 -> rc=75
+    n42 = ex_nat 42
+    d = add_decl_rec tNmThmNeg DECL_THEOREM 0 n42 n42
   end
   if eq kind 76
     note Non-defeq: Eq.refl 4 claiming 2 + 2 = 5
@@ -3164,6 +3628,13 @@ fn build_and_run_neg kind ulong to ulong
     sz = serialize_arenas_to_inbuf 0
     wr_u32 32 70000
     ret verify_omev_buf sz
+  end
+  if eq kind 183
+    note Int i64 overflow: Eq.refl claiming ((2^63 - 1) + 1) = -2^63 -> rc=83
+    imaxU = ulong 0x7fffffffffffffff
+    iminU = ulong 0x8000000000000000
+    lhs = ex_mk EX_IADD ex_int_u imaxU ex_int_u 1 0
+    d = add_decl_rec tNmThmNeg DECL_THEOREM 0 ex_eq_ty intT lhs ex_int_u iminU ex_eq_refl intT ex_int_u iminU
   end
 
   sz = serialize_arenas_to_inbuf optin
@@ -3247,9 +3718,9 @@ end
 
 fn run_selftest_optin_ax to ulong
   reset_arenas
-  prop = ex_sort 0
-  d0 = add_decl_rec tNmThmBase DECL_AXIOM 1 prop 0
-  d1 = add_decl_rec tNmThmDep DECL_THEOREM 0 prop ex_const add CID_USER_BASE d0 0
+  pxTy = mk_canonical_propext_ty
+  d0 = add_decl_rec tNmThmBase DECL_AXIOM 1 pxTy 0
+  d1 = add_decl_rec tNmThmDep DECL_THEOREM 0 pxTy ex_const add CID_USER_BASE d0 0
   sz = serialize_arenas_to_inbuf AX_BIT_PROPEXT
   rc = verify_omev_buf sz
   if ne rc K_OK
@@ -3325,6 +3796,22 @@ fn run_full_selftest to int
   end
   if ne build_and_run_neg 80 80
     ret 99
+  end
+  rcDef = build_and_run_neg 176
+  if and ne rcDef 75 ne rcDef 76
+    ret 96
+  end
+  if ne build_and_run_neg 273 73
+    ret 93
+  end
+  if ne build_and_run_neg 83 83
+    ret 99
+  end
+  if ne build_and_run_neg 183 83
+    ret 99
+  end
+  if ne build_and_run_neg 175 75
+    ret 95
   end
   ostr tSelfS3
 
@@ -3578,6 +4065,36 @@ fn run_cli_neg code ulong to int
   ret int rc
 end
 
+fn run_emit_exploit to int
+  eid = get emitExploitId 0
+  if or eq eid 0 gt eid 3
+    ret int K_ERR_CORRUPT
+  end
+  if eq get pathOutLen 0 0
+    ret int K_ERR_CORRUPT
+  end
+  sz = build_exploit_inbuf eid
+  if eq sz 0
+    ret int K_ERR_CORRUPT
+  end
+  fd = fopen pathOut 0 get pathOutLen 0 577 420
+  if lt fd 0
+    ret int K_ERR_CORRUPT
+  end
+  w = write int fd inBuf 0 sz
+  cl = fclose int fd
+  if ne ulong w sz
+    ret int K_ERR_CORRUPT
+  end
+  ostr tEmitOk
+  odec eid
+  ostr tEmitBytes
+  odec sz
+  ostr tNl
+  oflush
+  ret 0
+end
+
 fn main to int
   sha256_init_k_lo
   sha256_init_k_hi
@@ -3585,6 +4102,8 @@ fn main to int
   put hasMan 0 0
   put pathInLen 0 0
   put pathManLen 0 0
+  put pathOutLen 0 0
+  put emitExploitId 0 0
 
   ac = argcnt
   if le ac 1
@@ -3626,43 +4145,89 @@ fn main to int
               end
             end
           else
-            if eq arg_eq ul tFlagNegSorry 1
-              negKind = 71
+            if eq arg_eq ul tFlagEmitExpl 1
+              idx = add idx 1
+              if lt idx ulong ac
+                el = argread idx argBuf 0 512
+                if gt el 0
+                  ch = get argBuf 0
+                  if eq ch 49
+                    put emitExploitId 0 1
+                  end
+                  if eq ch 50
+                    put emitExploitId 0 2
+                  end
+                  if eq ch 51
+                    put emitExploitId 0 3
+                  end
+                end
+              end
+              idx = add idx 1
+              if lt idx ulong ac
+                ol = argread idx pathOut 0 512
+                if gt ol 0
+                  put pathOutLen 0 ulong ol
+                end
+              end
             else
-              if eq arg_eq ul tFlagNegNatDec 1
-                negKind = 72
+              if eq arg_eq ul tFlagNegSorry 1
+                negKind = 71
               else
-                if eq arg_eq ul tFlagNegUndecl 1
-                  negKind = 73
+                if eq arg_eq ul tFlagNegNatDec 1
+                  negKind = 72
                 else
-                  if eq arg_eq ul tFlagNegUnoptP 1
-                    negKind = 173
+                  if eq arg_eq ul tFlagNegUndecl 1
+                    negKind = 73
                   else
-                    if eq arg_eq ul tFlagNegCorrupt 1
-                      negKind = 74
+                    if eq arg_eq ul tFlagNegUnoptP 1
+                      negKind = 173
                     else
-                      if eq arg_eq ul tFlagNegIllTy 1
-                        negKind = 75
+                      if eq arg_eq ul tFlagNegCorrupt 1
+                        negKind = 74
                       else
-                        if eq arg_eq ul tFlagNegNonDef 1
-                          negKind = 76
+                        if eq arg_eq ul tFlagNegIllTy 1
+                          negKind = 75
                         else
-                          if eq arg_eq ul tFlagNegTrust 1
-                            negKind = 77
+                          if eq arg_eq ul tFlagNegNonDef 1
+                            negKind = 76
                           else
-                            if eq arg_eq ul tFlagNegStrictP 1
-                              negKind = 78
+                            if eq arg_eq ul tFlagNegTrust 1
+                              negKind = 77
                             else
-                              if eq arg_eq ul tFlagNegLargeE 1
-                                negKind = 79
+                              if eq arg_eq ul tFlagNegStrictP 1
+                                negKind = 78
                               else
-                                if eq arg_eq ul tFlagNegCap 1
-                                  negKind = 80
+                                if eq arg_eq ul tFlagNegLargeE 1
+                                  negKind = 79
                                 else
-                                  for j ulong ul bound 512
-                                    put pathIn j get argBuf j
+                                  if eq arg_eq ul tFlagNegCap 1
+                                    negKind = 80
+                                  else
+                                    if eq arg_eq ul tFlagNegIllDef 1
+                                      negKind = 176
+                                    else
+                                      if eq arg_eq ul tFlagNegSpoofP 1
+                                        negKind = 273
+                                      else
+                                        if eq arg_eq ul tFlagNegNatOvf 1
+                                          negKind = 83
+                                        else
+                                          if eq arg_eq ul tFlagNegIntOvf 1
+                                            negKind = 183
+                                          else
+                                            if eq arg_eq ul tFlagNegNonSort 1
+                                              negKind = 175
+                                            else
+                                              for j ulong ul bound 512
+                                                put pathIn j get argBuf j
+                                              end
+                                              put pathInLen 0 ul
+                                            end
+                                          end
+                                        end
+                                      end
+                                    end
                                   end
-                                  put pathInLen 0 ul
                                 end
                               end
                             end
@@ -3681,6 +4246,9 @@ fn main to int
     idx = add idx 1
   end
 
+  if ne get emitExploitId 0 0
+    ret run_emit_exploit
+  end
   if ne negKind 0
     ret run_cli_neg negKind
   end

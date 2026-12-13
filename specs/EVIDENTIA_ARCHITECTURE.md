@@ -42,14 +42,18 @@ Hard invariants:
   - A `Farkas` proof node supplies non-negative integer multipliers `(c0, m_0..m_7)` and a target inequality `G >= 0` (or `False`).
   - The kernel converts each active linear inequality hypothesis `H_h` and the goal `G` into canonical integer coefficient vectors over active `Int` variables and verifies the exact algebraic identity `G == c0 + sum_h m_h * H_h` (or `c0 + sum_h m_h * H_h == -1` for `False`).
   - Zero search occurs in the kernel; every coefficient mismatch is rejected with `rc=76`.
+- **Checked Non-Wrapping Arithmetic (`rc=83`)**:
+  - All closed `Nat` (`u64`), `Int` (`i64`), and `Farkas` linear integer accumulations are checked for overflow before execution. Any overflow sets `kArithOvf` and fails closed with `rc=83` (`K_ERR_ARITH_OVF`) rather than wrapping or trapping.
+- **Full Declaration Type & Definition Checking**:
+  - Every declaration (`DECL_AXIOM`, `DECL_DEF`, `DECL_THEOREM`) must have a well-typed `type_expr : Sort _` (`rc=75` otherwise), and both `DECL_DEF` and `DECL_THEOREM` bodies must type-check against their declared types (`rc=75`/`rc=76`).
 - **Default-Zero Axiom Policy**:
   - Default `axiom_optin_mask = 0` (zero extra axioms allowed).
-  - Explicit audited opt-ins are permitted ONLY for:
-    - Bit 0 (`0x1`): `propext`
-    - Bit 1 (`0x2`): `Classical.choice`
-    - Bit 2 (`0x4`): `Quot.sound`
+  - Explicit audited opt-ins in `OMEV01` are permitted ONLY for:
+    - Bit 0 (`0x1`): `propext` (enforced to match the exact canonical schema `forall (a b : Prop), (a -> b) -> (b -> a) -> Eq Prop a b`; spoofed axiom types are rejected with `rc=73`)
+    - Bit 1 (`0x2`): `Classical.choice` (reserved for `OMEV02` once `Nonempty` is built in; rejected with `rc=73` in `OMEV01`)
+    - Bit 2 (`0x4`): `Quot.sound` (reserved for `OMEV02` once `Quot` is built in; rejected with `rc=73` in `OMEV01`)
   - Axiom usage is propagated across the full transitive dependency chain of every declaration.
-  - Any unopted or custom axiom is rejected (`rc=73`). `sorryAx` (`rc=71`), `Lean.ofReduceBool` / `native_decide` (`rc=72`), and `Lean.trustCompiler` (`rc=77`) are permanently banned regardless of mask.
+  - Any unopted, spoofed, or custom axiom is rejected (`rc=73`). `sorryAx` (`rc=71`), `Lean.ofReduceBool` / `native_decide` (`rc=72`), and `Lean.trustCompiler` (`rc=77`) are permanently banned regardless of mask.
 
 ## 4. Canonical Exit Code Table
 
@@ -67,6 +71,7 @@ Hard invariants:
 | 79 | `K_ERR_LARGE_ELIM` | `evidentia_kernel` | Invalid large elimination from non-subsingleton `Prop` into `Type` rejected |
 | 80 | `K_ERR_CAPACITY` | `evidentia_kernel` | Arena capacity limit exceeded (loud failure, zero silent truncation) |
 | 81 | `ERR_SEMANTIC_MISMATCH` | `evidentia_frontend` | Dual-check semantic AST mismatch (`DUAL_VERIFIED` refused) |
+| 83 | `K_ERR_ARITH_OVF` | `evidentia_kernel` | Checked `Nat` (`u64`), `Int` (`i64`), or `Farkas` arithmetic overflow rejected |
 
 ## 5. Kernel Manifest Output Contract (`--emit-manifest <path>`)
 

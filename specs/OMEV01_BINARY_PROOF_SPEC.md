@@ -34,7 +34,7 @@ Any mismatch is rejected immediately with `rc=74` (`K_ERR_CORRUPT`).
 | 0 | 8 | `uchar[8]` | `magic` | Must equal `"OMEV01\0\0"` (`rc=74`) |
 | 8 | 4 | `u32` | `version` | Must equal `1` (`rc=74`) |
 | 12 | 4 | `u32` | `kernel_min_ver` | Must be `<= 1` (`rc=74`) |
-| 16 | 8 | `u64` | `axiom_optin_mask` | Default `0`; only bits `0..2` allowed (`bit 0=propext`, `bit 1=Classical.choice`, `bit 2=Quot.sound`); bits `3..63` non-zero -> `rc=73` |
+| 16 | 8 | `u64` | `axiom_optin_mask` | Default `0`; only bits `0..2` allowed (`bit 0=propext`, `bit 1=Classical.choice` [OMEV02], `bit 2=Quot.sound` [OMEV02]); bits `3..63` non-zero -> `rc=73`. In `OMEV01`, only `propext` (with exact canonical type) is accepted; `Classical.choice` and `Quot.sound` require `OMEV02` (`rc=73`). |
 | 24 | 4 | `u32` | `n_levels` | Must be `1 <= n_levels <= 4096` (`rc=80` if `> 4096`, `rc=74` if `0`) |
 | 28 | 4 | `u32` | `n_inds` | Must be `<= 512` (`rc=80` if `> 512`) |
 | 32 | 4 | `u32` | `n_exprs` | Must be `1 <= n_exprs <= 65536` (`rc=80` if `> 65536`, `rc=74` if `0`) |
@@ -100,6 +100,8 @@ All child expression indices must be `< entry_id` (acyclic DAG) and `< n_exprs`;
 | 33 | `EX_BEQ` | `lhs_expr` | `rhs_expr` | 0 |
 | 34 | `EX_FARKAS` | `c0` (`u64 >= 0`) | packed `m_0..m_7` (8 x `u8`) | `goal_expr` (inequality or `False`) |
 
+All closed `Nat`, `Int`, and `Farkas` arithmetic reductions are checked against 64-bit unsigned (`u64`) and signed (`i64`) overflow before evaluation; any overflow fails closed with `rc=83` (`K_ERR_ARITH_OVF`) with zero wrapping or silent truncation.
+
 ### Built-in Constant IDs (`EX_CONST`)
 
 | `const_id` | Name | Type / Role |
@@ -125,9 +127,9 @@ All child expression indices must be `< entry_id` (acyclic DAG) and `< n_exprs`;
 | 19 | `Nat.lt` | `Nat -> Nat -> Prop` |
 | 20 | `Nat.ge` | `Nat -> Nat -> Prop` |
 | 21 | `Nat.gt` | `Nat -> Nat -> Prop` |
-| 80 | `propext` | Audited opt-in axiom (requires `axiom_optin_mask & 1`, else `rc=73`) |
-| 81 | `Classical.choice` | Audited opt-in axiom (requires `axiom_optin_mask & 2`, else `rc=73`) |
-| 82 | `Quot.sound` | Audited opt-in axiom (requires `axiom_optin_mask & 4`, else `rc=73`) |
+| 80 | `propext` | Audited opt-in axiom (`forall (a b : Prop), (a -> b) -> (b -> a) -> Eq Prop a b`; requires `axiom_optin_mask & 1`, else `rc=73`) |
+| 81 | `Classical.choice` | Reserved for `OMEV02` (requires built-in `Nonempty` primitive; rejected with `rc=73` in `OMEV01`) |
+| 82 | `Quot.sound` | Reserved for `OMEV02` (requires built-in `Quot` primitive; rejected with `rc=73` in `OMEV01`) |
 | 90 | `sorryAx` | Permanently banned (`rc=71`) |
 | 91 | `Lean.ofReduceBool` | Permanently banned (`rc=72`) |
 | 92 | `custom_undeclared_ax` | Permanently banned (`rc=73`) |
@@ -158,14 +160,14 @@ Kernel validation on every inductive entry:
 |---:|---:|---|---|---|
 | 0 | 32 | `uchar[32]` | `name` | ASCII identifier, zero-padded |
 | 32 | 4 | `u32` | `decl_kind` | `1=DECL_AXIOM`, `2=DECL_DEF`, `3=DECL_THEOREM` |
-| 36 | 4 | `u32` | `ax_kind` | For `DECL_AXIOM`: `1=propext`, `2=Classical.choice`, `3=Quot.sound`, `90=sorryAx`, `91=ofReduceBool`, `93=trustCompiler`, else undeclared (`rc=73`) |
-| 40 | 8 | `u64` | `type_expr` | Expression id of declared type |
+| 36 | 4 | `u32` | `ax_kind` | For `DECL_AXIOM`: `1=propext` (must match canonical `propext` schema and `axiom_optin_mask & 1`), `2=Classical.choice` (requires `OMEV02`, rejected `rc=73` in `OMEV01`), `3=Quot.sound` (requires `OMEV02`, rejected `rc=73` in `OMEV01`), `90=sorryAx`, `91=ofReduceBool`, `93=trustCompiler`, else undeclared (`rc=73`) |
+| 40 | 8 | `u64` | `type_expr` | Expression id of declared type (must satisfy `type_expr : Sort _` for every declaration; else `rc=75`) |
 | 48 | 8 | `u64` | `val_expr` | Expression id of definition body or theorem proof term |
 | 56 | 8 | `u64` | `dep_count` | Explicit dependency count (`0..4`) |
 | 64 | 32 | `u64[4]` | `dep_ids` | Explicit declaration indices (`< cur_decl_idx`), unioned with all `EX_CONST >= 100` references in `type_expr` and `val_expr` |
 
-Every `DECL_THEOREM` is verified by:
-1. Auditing `type_expr` and `val_expr` for banned/unopted axioms and propagating transitive `used_axioms` and `deps`.
-2. Checking all `EX_REC` nodes in `type_expr` and `val_expr` for valid large-elimination (`rc=79`).
-3. Inferring `inferred_ty = infer_type(val_expr)` (`rc=75` on any type error).
-4. Verifying `is_defeq(inferred_ty, type_expr)` (`rc=76` on mismatch).
+Every declaration (`DECL_AXIOM`, `DECL_DEF`, `DECL_THEOREM`) is verified by:
+1. Auditing `type_expr` for banned/unopted axioms and valid `EX_REC` large-elimination (`rc=71/72/73/77/79`), and propagating transitive `used_axioms` and `deps`.
+2. Checking `type_expr : Sort _` (`infer_type(type_expr)` reduces to `EX_SORT`; else `rc=75`, or `rc=83` on arithmetic overflow, or `rc=80` on capacity breach).
+3. For `DECL_AXIOM`: `ax_kind == 1` (`propext`) requires `axiom_optin_mask & 1 != 0` AND `is_defeq(type_expr, forall (a b : Prop), (a -> b) -> (b -> a) -> Eq Prop a b)` (else `rc=73`). `Classical.choice` (`ax_kind == 2`) and `Quot.sound` (`ax_kind == 3`) require `OMEV02` (`Nonempty`/`Quot` primitives) and are rejected with `rc=73` in `OMEV01`.
+4. For both `DECL_DEF` and `DECL_THEOREM`: auditing `val_expr` for banned/unopted axioms and valid `EX_REC` large-elimination, inferring `inferred_ty = infer_type(val_expr)` (`rc=75` on type error, `rc=83` on arithmetic overflow), and verifying `is_defeq(inferred_ty, type_expr)` (`rc=76` on mismatch, `rc=83` on arithmetic overflow).

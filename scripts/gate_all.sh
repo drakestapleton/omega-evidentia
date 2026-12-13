@@ -132,6 +132,14 @@ expect_rc 77 "m1_neg_trust_compiler"    timeout --kill-after=10s 60s ./build/evi
 expect_rc 78 "m1_neg_non_strict_pos"    timeout --kill-after=10s 60s ./build/evidentia_kernel --neg-non-strict-pos
 expect_rc 79 "m1_neg_large_elim"        timeout --kill-after=10s 60s ./build/evidentia_kernel --neg-large-elim
 expect_rc 80 "m1_neg_capacity"          timeout --kill-after=10s 60s ./build/evidentia_kernel --neg-capacity
+expect_rc 76 "m0_neg_ill_typed_def"     timeout --kill-after=10s 60s ./build/evidentia_kernel --neg-ill-typed-def
+expect_rc 73 "m0_neg_spoof_propext"     timeout --kill-after=10s 60s ./build/evidentia_kernel --neg-spoof-propext
+expect_rc 83 "m0_neg_nat_overflow"      timeout --kill-after=10s 60s ./build/evidentia_kernel --neg-nat-overflow
+expect_rc 83 "m0_neg_int_overflow"      timeout --kill-after=10s 60s ./build/evidentia_kernel --neg-int-overflow
+expect_rc 75 "m0_neg_non_sort_type"     timeout --kill-after=10s 60s ./build/evidentia_kernel --neg-non-sort-type
+expect_rc 76 "m0_reg_exploit_01"        timeout --kill-after=10s 60s ./build/evidentia_kernel --verify data/regressions/exploit_01_ill_typed_def.omev
+expect_rc 73 "m0_reg_exploit_02"        timeout --kill-after=10s 60s ./build/evidentia_kernel --verify data/regressions/exploit_02_spoof_propext.omev
+expect_rc 83 "m0_reg_exploit_03"        timeout --kill-after=10s 60s ./build/evidentia_kernel --verify data/regressions/exploit_03_nat_u64_overflow.omev
 
 tmp_dir=$(mktemp -d /tmp/evidentia_gate.XXXXXX)
 trap 'rm -rf "$tmp_dir"' EXIT
@@ -180,6 +188,8 @@ expect_rc 74 "m1_cert_neg_dataset_swap" timeout --kill-after=10s 60s ./build/evi
 expect_rc 75 "m1_cert_neg_grade_jump"   timeout --kill-after=10s 60s ./build/evidentia_cert --neg-grade-jump
 expect_rc 77 "m1_cert_neg_iv_cross"     timeout --kill-after=10s 60s ./build/evidentia_cert --neg-interval-cross
 expect_rc 0  "m1_reval_audit_ledger"    timeout --kill-after=10s 60s ./build/evidentia_reval audit-ledger data/evidentia_ledger.tsv
+grep -q 'EVID-SOUNDNESS-002' data/evidentia_ledger.tsv
+grep -q 'REVALIDATED_PASS' data/evidentia_ledger.tsv
 expect_rc 76 "m1_reval_neg_tamper"      timeout --kill-after=10s 60s ./build/evidentia_reval --neg-history-tamper
 expect_rc 0  "m1_reval_live_selftest"   timeout --kill-after=10s 60s ./build/evidentia_reval self-test ./build/evidentia_kernel --selftest --neg-non-strict-pos "$tmp_dir/reval_selftest.tsv"
 expect_rc 0  "m1_reval_selftest_audit"  timeout --kill-after=10s 60s ./build/evidentia_reval audit-ledger "$tmp_dir/reval_selftest.tsv"
@@ -274,7 +284,7 @@ RECEIPTS=(
   docs/evidence/M2_SILICON_UNITY_RECEIPT.md
   docs/evidence/M3_GB10_SEARCH_RECEIPT.md
 )
-for opt in docs/evidence/LEAN_SEVERANCE_AUDIT.md docs/evidence/EVIDENTIA_MASTER_RECEIPT.md; do
+for opt in docs/evidence/M0_SOUNDNESS_QUARANTINE_RECEIPT.md docs/evidence/LEAN_SEVERANCE_AUDIT.md docs/evidence/EVIDENTIA_MASTER_RECEIPT.md; do
   if [ -f "$opt" ]; then
     RECEIPTS+=("$opt")
   fi
