@@ -17,14 +17,19 @@ const K_ERR_CORRUPT        ulong 74
 const K_ERR_TYPE           ulong 75
 const K_ERR_DEFEQ          ulong 76
 const K_ERR_TRUST_COMP     ulong 77
+const K_ERR_STRICT_POS     ulong 78
+const K_ERR_LARGE_ELIM     ulong 79
 const K_ERR_CAPACITY       ulong 80
 const K_ERR_UNSUPPORTED    ulong 85
 const K_ERR_INTERNAL       ulong 86
 
 const OMEV02_VERSION       uint 2
 const PROFILE_LEAN4_CIC    uint 1
-const M1B_FEAT_MASK        ulong 0x21
-const M1B_AX_MASK          ulong 0x1
+const M1C_FEAT_MASK        ulong 0x0fb
+const M1C_AX_MASK          ulong 0x7
+const AX_BIT_PROPEXT       ulong 0x1
+const AX_BIT_CHOICE        ulong 0x2
+const AX_BIT_QUOT_SOUND    ulong 0x4
 
 const NAME_ANON            uint 0
 const NAME_STR             uint 1
@@ -81,17 +86,40 @@ const OP_INFER_LET_TY      uint 9
 const OP_INFER_LET_VAL     uint 10
 const OP_INFER_LET_BODY    uint 11
 const OP_INFER_LET_FIN     uint 12
-const OP_DEFEQ             uint 13
-const OP_DEFEQ_CACHE       uint 14
-const OP_DEFEQ_TRY_PI      uint 15
-const OP_PIRREL_TA         uint 16
-const OP_PIRREL_STA        uint 17
-const OP_PIRREL_TB         uint 18
-const OP_DEFEQ_CORE        uint 19
-const OP_POP_CTX           uint 20
-const OP_BINDER_BODY       uint 21
-const OP_AND_NEXT          uint 22
-const OP_DELTA_FALLBACK    uint 23
+const OP_INFER_PROJ        uint 13
+const OP_INFER_PROJ_PROP   uint 14
+const OP_DEFEQ             uint 15
+const OP_DEFEQ_CACHE       uint 16
+const OP_DEFEQ_TRY_PI      uint 17
+const OP_PIRREL_TA         uint 18
+const OP_PIRREL_STA        uint 19
+const OP_PIRREL_TB         uint 20
+const OP_DEFEQ_CORE        uint 21
+const OP_POP_CTX           uint 22
+const OP_BINDER_BODY       uint 23
+const OP_AND_NEXT          uint 24
+const OP_DELTA_FALLBACK    uint 25
+const OP_SETA_CHK          uint 26
+const OP_K_CHECK_A         uint 27
+const OP_K_APPLY_A         uint 28
+const OP_K_CHECK_B         uint 29
+const OP_K_APPLY_B         uint 30
+
+const WH_FR_PROJ           uint 1
+const WH_FR_IOTA           uint 2
+const WH_FR_QUOT           uint 3
+const WH_FR_NAT1           uint 4
+const WH_FR_NAT2_A         uint 5
+const WH_FR_NAT2_B         uint 6
+
+const NAT_OP_ADD           uint 1
+const NAT_OP_SUB           uint 2
+const NAT_OP_MUL           uint 3
+const NAT_OP_POW           uint 4
+const NAT_OP_DIV           uint 5
+const NAT_OP_MOD           uint 6
+const NAT_OP_BEQ           uint 7
+const NAT_OP_BLE           uint 8
 
 note =========================================================================
 note Global State & Dynamic Arenas
@@ -148,6 +176,7 @@ global gImpHCap            ulong 1
 
 global gBlob               uchar *
 global gBlobCap            ulong 1
+global gRtBlobs            ulong 1
 
 global gNmKind             uint *
 global gNmPar              uint *
@@ -189,7 +218,68 @@ global gDcAuxB             uint *
 global gDcAuxC             uint *
 global gDcAuxD             uint *
 global gDcH                uchar *
+global gDcMetaKind         uint *
+global gDcMetaIdx          uint *
 global gDcCap              ulong 1
+
+note Inductive / Constructor / Recursor kernel-derived metadata tables
+global gIndCount           ulong 1
+global gIndCap             ulong 1
+global gIndDecl            uint *
+global gIndNm              uint *
+global gIndNPar            uint *
+global gIndNIdx            uint *
+global gIndNCtors          uint *
+global gIndCtorSeen        uint *
+global gIndU               uint *
+global gIndIsProp          uint *
+global gIndIsRec           uint *
+global gIndAllPropOrIdx    uint *
+global gIndIsSubsing       uint *
+global gIndSupportsK       uint *
+global gIndHasRec          uint *
+
+global gCtorCount          ulong 1
+global gCtorCap            ulong 1
+global gCtorDecl           uint *
+global gCtorInd            uint *
+global gCtorCidx           uint *
+global gCtorNFld           uint *
+global gCtorIsRec          uint *
+global gCtorFldOff         uint *
+
+global gFldRecK            uint *
+global gFldRecKCap         ulong 1
+global gFldRecKLen         ulong 1
+
+global gRecCount           ulong 1
+global gRecCap             ulong 1
+global gRecDecl            uint *
+global gRecInd             uint *
+global gRecK               uint *
+global gRecHasElimU        uint *
+global gRecNPar            uint *
+global gRecNIdx            uint *
+global gRecNMin            uint *
+
+note Scratch arrays for inductive/ctor/rec verification (zero recursion)
+global indParamFv          uint 256
+global indParamDom         uint 256
+global indIdxFv            uint 256
+global indIdxDom           uint 256
+global indFldFv            uint 256
+global indFldDom           uint 256
+global indFldIsProp        uint 256
+global indFldRecK          uint 256
+global indMinFv            uint 256
+global indMinTy            uint 256
+global indLocFv            uint 256
+global indLocDom           uint 256
+global indRetArgs          uint 512
+global indSpArgs           uint 512
+global indCtorTmp          uint 256
+global kRedArgs            uint 512
+global sEtaArgs            uint 512
 
 note Admitted environment (indices into gDc* for admitted decls)
 global gEnvCount           ulong 1
@@ -240,16 +330,23 @@ global tmWkPh              uint 8192
 global tmRes               uint 8192
 global tmLlTmp             uint 256
 
-note WHNF application spine stack
+note WHNF application spine stack & iterative sub-reduction frame stack
 global whArgs              uint 2048
 global whArgsA             uint 1024
 global whArgsB             uint 1024
+global whFrKind            uint 256
+global whFrBase            ulong 256
+global whFrA               uint 256
+global whFrB               uint 256
+global whFrC               uint 256
+global whFrAllow           ulong 256
 
 note Local context (stack-disciplined EX2_FVAR bindings)
 global gCtxTy              uint 2048
 global gCtxHasVal          uint 2048
 global gCtxVal             uint 2048
 global gCtxLen             ulong 1
+global gBaseCtxLen         ulong 1
 global gCtxEpoch           ulong 1
 
 note Unified DTT iterative work stack (infer_type + is_defeq, zero recursion)
@@ -268,11 +365,37 @@ global dcA                 uint 4096
 global dcB                 uint 4096
 global dcRes               uchar 4096
 
-note Current declaration level params for unbound-param check
+note Current declaration level params & known primitive name IDs
 global curLpOff            ulong 1
 global curLpLen            ulong 1
 global curNatNameId        uint 1
 global curHasNat           ulong 1
+global curNatZeroId        uint 1
+global curHasNatZero       ulong 1
+global curNatSuccId        uint 1
+global curHasNatSucc       ulong 1
+global curStrNameId        uint 1
+global curHasStr           ulong 1
+global curEqNameId         uint 1
+global curHasEq            ulong 1
+global curIffNameId        uint 1
+global curHasIff           ulong 1
+global curNonemptyId       uint 1
+global curHasNonempty      ulong 1
+global curBoolNameId       uint 1
+global curHasBool          ulong 1
+global curBoolTrueId       uint 1
+global curHasBoolTrue      ulong 1
+global curBoolFalseId      uint 1
+global curHasBoolFalse     ulong 1
+global curQuotId           uint 1
+global curHasQuot          ulong 1
+global curQuotMkId         uint 1
+global curHasQuotMk        ulong 1
+global curQuotLiftId       uint 1
+global curHasQuotLift      ulong 1
+global curQuotIndId        uint 1
+global curHasQuotInd       ulong 1
 
 note =========================================================================
 note Text Constants
@@ -290,7 +413,34 @@ text tNmLean               "Lean"
 text tNmOfReduceBool       "ofReduceBool"
 text tNmTrustCompiler      "trustCompiler"
 text tNmPropext            "propext"
+text tNmClassical          "Classical"
+text tNmChoice             "choice"
+text tNmQuot               "Quot"
+text tNmMk                 "mk"
+text tNmLift               "lift"
+text tNmInd                "ind"
+text tNmSound              "sound"
 text tNmNat                "Nat"
+text tNmZero               "zero"
+text tNmSucc               "succ"
+text tNmAdd                "add"
+text tNmSub                "sub"
+text tNmMul                "mul"
+text tNmPow                "pow"
+text tNmDiv                "div"
+text tNmMod                "mod"
+text tNmBeq                "beq"
+text tNmBle                "ble"
+text tNmString             "String"
+text tNmEq                 "Eq"
+text tNmIff                "Iff"
+text tNmNonempty           "Nonempty"
+text tNmBool               "Bool"
+text tNmTrue               "true"
+text tNmFalse              "false"
+text tNmRec                "rec"
+text tNmInl                "inl"
+text tNmInr                "inr"
 
 text tFlagVerifyV2         "--verify-v2"
 text tFlagSelftest         "--selftest"
@@ -309,6 +459,14 @@ text tNegSorry             "--neg-sorry"
 text tNegNatdec            "--neg-natdec"
 text tNegTrustCompiler     "--neg-trust-compiler"
 text tNegUnsupportedInd    "--neg-unsupported-ind"
+text tNegNonStrictPos      "--neg-non-strict-pos"
+text tNegLargeElim         "--neg-large-elim"
+text tNegForgedRec         "--neg-forged-rec"
+text tNegBadKFlag          "--neg-bad-k-flag"
+text tNegBadCtorRet        "--neg-bad-ctor-ret"
+text tNegBadProjIdx        "--neg-bad-proj-idx"
+text tNegForgedQuot        "--neg-forged-quot"
+text tNegUnivIndEscape     "--neg-univ-ind-escape"
 
 text tStrU                 "u"
 text tStrV                 "v"
@@ -349,9 +507,9 @@ text tOutUnivPass          "OMEV02_SELFTEST_UNIV: PASS pos=12 neg=6\n"
 text tOutUnivFail          "OMEV02_SELFTEST_UNIV: FAIL case="
 text tOutBigPass           "OMEV02_SELFTEST_BIGINT: PASS cases=10\n"
 text tOutBigFail           "OMEV02_SELFTEST_BIGINT: FAIL case="
-text tOutStHdr             "=== OMEV02 KERNEL V2 SELFTEST (M1B) ===\n"
+text tOutStHdr             "=== OMEV02 KERNEL V2 SELFTEST (M1C) ===\n"
 text tOutStDttPass         "[STAGE 3] Positive DTT (poly id/compose, let zeta, eta, Prop irrel, opaque, propext): PASS\n"
-text tOutStNegPass         "[STAGE 4] 12/12 adversarial negative controls: PASS\n"
+text tOutStNegPass         "[STAGE 4] 20/20 adversarial negative controls: PASS\n"
 text tOutStPass            "OMEV02_KERNEL_V2_SELFTEST: PASS kernel_sha256="
 text tOutStFail            "OMEV02_KERNEL_V2_SELFTEST: FAIL stage="
 text tOutRc                " rc="
@@ -974,7 +1132,175 @@ fn ensure_dc_cap need ulong to ulong
   if lt r 0
     ret K_ERR_CAPACITY
   end
+  r = enlarge gDcMetaKind nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gDcMetaIdx nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
   put gDcCap 0 nc
+  ret K_OK
+end
+
+fn ensure_ind_cap_a nc ulong to ulong
+  r = enlarge gIndDecl nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gIndNm nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gIndNPar nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gIndNIdx nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gIndNCtors nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gIndCtorSeen nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  ret K_OK
+end
+
+fn ensure_ind_cap_b nc ulong to ulong
+  r = enlarge gIndU nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gIndIsProp nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gIndIsRec nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gIndAllPropOrIdx nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gIndIsSubsing nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gIndSupportsK nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gIndHasRec nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  ret K_OK
+end
+
+fn ensure_ind_cap need ulong to ulong
+  if le need get gIndCap 0
+    ret K_OK
+  end
+  nc = grow_cap get gIndCap 0 need 32
+  rc = ensure_ind_cap_a nc
+  if ne rc K_OK
+    ret rc
+  end
+  rc = ensure_ind_cap_b nc
+  if ne rc K_OK
+    ret rc
+  end
+  put gIndCap 0 nc
+  ret K_OK
+end
+
+fn ensure_ctor_cap need ulong to ulong
+  if le need get gCtorCap 0
+    ret K_OK
+  end
+  nc = grow_cap get gCtorCap 0 need 64
+  r = enlarge gCtorDecl nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gCtorInd nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gCtorCidx nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gCtorNFld nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gCtorIsRec nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gCtorFldOff nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  put gCtorCap 0 nc
+  ret K_OK
+end
+
+fn ensure_fld_rec_cap need ulong to ulong
+  if le need get gFldRecKCap 0
+    ret K_OK
+  end
+  nc = grow_cap get gFldRecKCap 0 need 128
+  r = enlarge gFldRecK nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  put gFldRecKCap 0 nc
+  ret K_OK
+end
+
+fn ensure_rec_cap need ulong to ulong
+  if le need get gRecCap 0
+    ret K_OK
+  end
+  nc = grow_cap get gRecCap 0 need 32
+  r = enlarge gRecDecl nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gRecInd nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gRecK nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gRecHasElimU nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gRecNPar nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gRecNIdx nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gRecNMin nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  put gRecCap 0 nc
   ret K_OK
 end
 
@@ -1649,15 +1975,12 @@ fn decode_header to ulong
     ret K_ERR_UNSUPPORTED
   end
   fmask = raw_u64 16
-  if ne and fmask xor M1B_FEAT_MASK ulong 0xffffffffffffffff 0
+  if ne and fmask xor M1C_FEAT_MASK ulong 0xffffffffffffffff 0
     ret K_ERR_UNSUPPORTED
   end
   amask = raw_u64 24
   if ne and amask ulong 0xfffffffffffffff8 0
     ret K_ERR_UNDECL_AX
-  end
-  if ne and amask ulong 0x6 0
-    ret K_ERR_UNSUPPORTED
   end
   nn = ulong raw_u32 32
   nl = ulong raw_u32 36
@@ -2091,6 +2414,7 @@ fn decode_and_verify_gRaw to ulong
   put gRtLevels 0 get hNLevels 0
   put gRtLl 0 get hNLvlLists 0
   put gRtExprs 0 get hNExprs 0
+  put gRtBlobs 0 get hNBlobs 0
   ret K_OK
 end
 
@@ -3280,9 +3604,16 @@ fn expr_inst_bvar root uint depth0 uint rep uint to uint
                   put tmWkPh sp uint 0
                   sp = add sp 1
                 else
-                  put tmRes rsp id
-                  rsp = add rsp 1
-                  sp = sub sp 1
+                  if eq k EX2_PROJ
+                    put tmWkId sp get gExC ulong id
+                    put tmWkDep sp dep
+                    put tmWkPh sp uint 0
+                    sp = add sp 1
+                  else
+                    put tmRes rsp id
+                    rsp = add rsp 1
+                    sp = sub sp 1
+                  end
                 end
               end
             end
@@ -3340,18 +3671,33 @@ fn expr_inst_bvar root uint depth0 uint rep uint to uint
             end
             rsp = add rsp 1
           else
-            rsp = sub rsp 1
-            r1 = get tmRes rsp
-            if eq r1 get gExA ulong id
-              put tmRes rsp id
-            else
-              ne_ = mk_expr EX2_MDATA uint 0 r1 get gExB ulong id get gExC ulong id uint 0
-              if eq ne_ ERR_U32
-                ret ERR_U32
+            if eq k EX2_PROJ
+              rsp = sub rsp 1
+              r1 = get tmRes rsp
+              if eq r1 get gExC ulong id
+                put tmRes rsp id
+              else
+                ne_ = mk_expr EX2_PROJ uint 0 get gExA ulong id get gExB ulong id r1 uint 0
+                if eq ne_ ERR_U32
+                  ret ERR_U32
+                end
+                put tmRes rsp ne_
               end
-              put tmRes rsp ne_
+              rsp = add rsp 1
+            else
+              rsp = sub rsp 1
+              r1 = get tmRes rsp
+              if eq r1 get gExA ulong id
+                put tmRes rsp id
+              else
+                ne_ = mk_expr EX2_MDATA uint 0 r1 get gExB ulong id get gExC ulong id uint 0
+                if eq ne_ ERR_U32
+                  ret ERR_U32
+                end
+                put tmRes rsp ne_
+              end
+              rsp = add rsp 1
             end
-            rsp = add rsp 1
           end
         end
       end
@@ -3450,9 +3796,16 @@ fn expr_abstract root uint fid uint depth0 uint to uint
                     put tmWkPh sp uint 0
                     sp = add sp 1
                   else
-                    put tmRes rsp id
-                    rsp = add rsp 1
-                    sp = sub sp 1
+                    if eq k EX2_PROJ
+                      put tmWkId sp get gExC ulong id
+                      put tmWkDep sp dep
+                      put tmWkPh sp uint 0
+                      sp = add sp 1
+                    else
+                      put tmRes rsp id
+                      rsp = add rsp 1
+                      sp = sub sp 1
+                    end
                   end
                 end
               end
@@ -3511,18 +3864,33 @@ fn expr_abstract root uint fid uint depth0 uint to uint
             end
             rsp = add rsp 1
           else
-            rsp = sub rsp 1
-            r1 = get tmRes rsp
-            if eq r1 get gExA ulong id
-              put tmRes rsp id
-            else
-              ne_ = mk_expr EX2_MDATA uint 0 r1 get gExB ulong id get gExC ulong id uint 0
-              if eq ne_ ERR_U32
-                ret ERR_U32
+            if eq k EX2_PROJ
+              rsp = sub rsp 1
+              r1 = get tmRes rsp
+              if eq r1 get gExC ulong id
+                put tmRes rsp id
+              else
+                ne_ = mk_expr EX2_PROJ uint 0 get gExA ulong id get gExB ulong id r1 uint 0
+                if eq ne_ ERR_U32
+                  ret ERR_U32
+                end
+                put tmRes rsp ne_
               end
-              put tmRes rsp ne_
+              rsp = add rsp 1
+            else
+              rsp = sub rsp 1
+              r1 = get tmRes rsp
+              if eq r1 get gExA ulong id
+                put tmRes rsp id
+              else
+                ne_ = mk_expr EX2_MDATA uint 0 r1 get gExB ulong id get gExC ulong id uint 0
+                if eq ne_ ERR_U32
+                  ret ERR_U32
+                end
+                put tmRes rsp ne_
+              end
+              rsp = add rsp 1
             end
-            rsp = add rsp 1
           end
         end
       end
@@ -3643,9 +4011,15 @@ fn expr_inst_levels root uint lpOff uint lvOff uint nLp uint to uint
                     put tmWkPh sp uint 0
                     sp = add sp 1
                   else
-                    put tmRes rsp id
-                    rsp = add rsp 1
-                    sp = sub sp 1
+                    if eq k EX2_PROJ
+                      put tmWkId sp get gExC ulong id
+                      put tmWkPh sp uint 0
+                      sp = add sp 1
+                    else
+                      put tmRes rsp id
+                      rsp = add rsp 1
+                      sp = sub sp 1
+                    end
                   end
                 end
               end
@@ -3692,14 +4066,25 @@ fn expr_inst_levels root uint lpOff uint lvOff uint nLp uint to uint
             put tmRes rsp ne_
             rsp = add rsp 1
           else
-            rsp = sub rsp 1
-            r1 = get tmRes rsp
-            ne_ = mk_expr EX2_MDATA uint 0 r1 get gExB ulong id get gExC ulong id uint 0
-            if eq ne_ ERR_U32
-              ret ERR_U32
+            if eq k EX2_PROJ
+              rsp = sub rsp 1
+              r1 = get tmRes rsp
+              ne_ = mk_expr EX2_PROJ uint 0 get gExA ulong id get gExB ulong id r1 uint 0
+              if eq ne_ ERR_U32
+                ret ERR_U32
+              end
+              put tmRes rsp ne_
+              rsp = add rsp 1
+            else
+              rsp = sub rsp 1
+              r1 = get tmRes rsp
+              ne_ = mk_expr EX2_MDATA uint 0 r1 get gExB ulong id get gExC ulong id uint 0
+              if eq ne_ ERR_U32
+                ret ERR_U32
+              end
+              put tmRes rsp ne_
+              rsp = add rsp 1
             end
-            put tmRes rsp ne_
-            rsp = add rsp 1
           end
         end
       end
@@ -3708,11 +4093,623 @@ fn expr_inst_levels root uint lpOff uint lvOff uint nLp uint to uint
   ret get tmRes 0
 end
 
-note WHNF: allowDelta=1 unfolds DECL_DEF; allowDelta=0 is beta+zeta only
+fn mk_nat_lit_from_bn id ulong to uint
+  rc = bn_to_tmp_blob id
+  if ne rc K_OK
+    put gErr 0 K_ERR_CAPACITY
+    ret ERR_U32
+  end
+  blen = get bnTmpByteLen 0
+  off = get gRtBlobs 0
+  rc = ensure_blob_cap add off blen
+  if ne rc K_OK
+    put gErr 0 K_ERR_CAPACITY
+    ret ERR_U32
+  end
+  for i ulong blen bound 8192
+    put gBlob add off i get bnTmpBytes i
+  end
+  put gRtBlobs 0 add off blen
+  ret mk_expr EX2_NAT_LIT uint 0 uint off uint blen uint 0 uint 0
+end
+
+fn expr_mentions_const root uint nm uint to ulong
+  sp = ulong 1
+  put tmWkId 0 root
+  while gt sp 0 bound 200000
+    sp = sub sp 1
+    id = get tmWkId sp
+    k = get gExKind ulong id
+    if eq k EX2_CONST
+      if eq name_eq get gExA ulong id nm 1
+        ret 1
+      end
+    else
+      if eq k EX2_APP
+        if ge add sp 2 8192
+          put gErr 0 K_ERR_CAPACITY
+          ret 2
+        end
+        put tmWkId sp get gExA ulong id
+        sp = add sp 1
+        put tmWkId sp get gExB ulong id
+        sp = add sp 1
+      else
+        if or eq k EX2_LAM eq k EX2_FORALL
+          if ge add sp 2 8192
+            put gErr 0 K_ERR_CAPACITY
+            ret 2
+          end
+          put tmWkId sp get gExB ulong id
+          sp = add sp 1
+          put tmWkId sp get gExC ulong id
+          sp = add sp 1
+        else
+          if eq k EX2_LET
+            if ge add sp 3 8192
+              put gErr 0 K_ERR_CAPACITY
+              ret 2
+            end
+            put tmWkId sp get gExB ulong id
+            sp = add sp 1
+            put tmWkId sp get gExC ulong id
+            sp = add sp 1
+            put tmWkId sp get gExD ulong id
+            sp = add sp 1
+          else
+            if eq k EX2_PROJ
+              if ge add sp 1 8192
+                put gErr 0 K_ERR_CAPACITY
+                ret 2
+              end
+              put tmWkId sp get gExC ulong id
+              sp = add sp 1
+            else
+              if eq k EX2_MDATA
+                if ge add sp 1 8192
+                  put gErr 0 K_ERR_CAPACITY
+                  ret 2
+                end
+                put tmWkId sp get gExA ulong id
+                sp = add sp 1
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  ret 0
+end
+
+fn expr_mentions_fvar root uint fid uint to ulong
+  sp = ulong 1
+  put tmWkId 0 root
+  while gt sp 0 bound 200000
+    sp = sub sp 1
+    id = get tmWkId sp
+    k = get gExKind ulong id
+    if eq k EX2_FVAR
+      if eq get gExA ulong id fid
+        ret 1
+      end
+    else
+      if eq k EX2_APP
+        if ge add sp 2 8192
+          put gErr 0 K_ERR_CAPACITY
+          ret 2
+        end
+        put tmWkId sp get gExA ulong id
+        sp = add sp 1
+        put tmWkId sp get gExB ulong id
+        sp = add sp 1
+      else
+        if or eq k EX2_LAM eq k EX2_FORALL
+          if ge add sp 2 8192
+            put gErr 0 K_ERR_CAPACITY
+            ret 2
+          end
+          put tmWkId sp get gExB ulong id
+          sp = add sp 1
+          put tmWkId sp get gExC ulong id
+          sp = add sp 1
+        else
+          if eq k EX2_LET
+            if ge add sp 3 8192
+              put gErr 0 K_ERR_CAPACITY
+              ret 2
+            end
+            put tmWkId sp get gExB ulong id
+            sp = add sp 1
+            put tmWkId sp get gExC ulong id
+            sp = add sp 1
+            put tmWkId sp get gExD ulong id
+            sp = add sp 1
+          else
+            if eq k EX2_PROJ
+              if ge add sp 1 8192
+                put gErr 0 K_ERR_CAPACITY
+                ret 2
+              end
+              put tmWkId sp get gExC ulong id
+              sp = add sp 1
+            else
+              if eq k EX2_MDATA
+                if ge add sp 1 8192
+                  put gErr 0 K_ERR_CAPACITY
+                  ret 2
+                end
+                put tmWkId sp get gExA ulong id
+                sp = add sp 1
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  ret 0
+end
+
+fn find_ind_ctor ii ulong cidx uint to ulong
+  cc = get gCtorCount 0
+  for i ulong cc bound 1000000
+    if and eq ulong get gCtorInd i ii eq get gCtorCidx i cidx
+      ret i
+    end
+  end
+  ret ulong 0xffffffffffffffff
+end
+
+fn nat_op_code nm uint to uint
+  if eq get curHasNat 0 0
+    ret uint 0
+  end
+  if eq name_is_two_str nm tNmNat tNmAdd 1
+    ret NAT_OP_ADD
+  end
+  if eq name_is_two_str nm tNmNat tNmSub 1
+    ret NAT_OP_SUB
+  end
+  if eq name_is_two_str nm tNmNat tNmMul 1
+    ret NAT_OP_MUL
+  end
+  if eq name_is_two_str nm tNmNat tNmPow 1
+    ret NAT_OP_POW
+  end
+  if eq name_is_two_str nm tNmNat tNmDiv 1
+    ret NAT_OP_DIV
+  end
+  if eq name_is_two_str nm tNmNat tNmMod 1
+    ret NAT_OP_MOD
+  end
+  if eq name_is_two_str nm tNmNat tNmBeq 1
+    ret NAT_OP_BEQ
+  end
+  if eq name_is_two_str nm tNmNat tNmBle 1
+    ret NAT_OP_BLE
+  end
+  ret uint 0
+end
+
+fn nat_expr_to_bn e uint to ulong
+  k = get gExKind ulong e
+  if eq k EX2_NAT_LIT
+    ret bn_from_blob ulong get gExA ulong e ulong get gExB ulong e
+  end
+  if eq k EX2_CONST
+    if eq get curHasNatZero 0 1
+      if eq name_eq get gExA ulong e get curNatZeroId 0 1
+        ret 0
+      end
+    end
+  end
+  ret BN_ERR_ID
+end
+
+fn eval_nat_op op uint ea uint eb uint to uint
+  ba = nat_expr_to_bn ea
+  if eq ba BN_ERR_ID
+    ret ERR_U32
+  end
+  bb = nat_expr_to_bn eb
+  if eq bb BN_ERR_ID
+    ret ERR_U32
+  end
+  if eq op NAT_OP_ADD
+    r = bn_add ba bb
+    if eq r BN_ERR_ID
+      ret ERR_U32
+    end
+    ret mk_nat_lit_from_bn r
+  end
+  if eq op NAT_OP_SUB
+    r = bn_sub ba bb
+    if eq r BN_ERR_ID
+      ret ERR_U32
+    end
+    ret mk_nat_lit_from_bn r
+  end
+  if eq op NAT_OP_MUL
+    r = bn_mul ba bb
+    if eq r BN_ERR_ID
+      ret ERR_U32
+    end
+    ret mk_nat_lit_from_bn r
+  end
+  if eq op NAT_OP_POW
+    r = bn_pow ba bb
+    if eq r BN_ERR_ID
+      ret ERR_U32
+    end
+    ret mk_nat_lit_from_bn r
+  end
+  if eq op NAT_OP_DIV
+    rc = bn_divmod ba bb
+    if ne rc K_OK
+      ret ERR_U32
+    end
+    ret mk_nat_lit_from_bn get bnLastQ 0
+  end
+  if eq op NAT_OP_MOD
+    rc = bn_divmod ba bb
+    if ne rc K_OK
+      ret ERR_U32
+    end
+    ret mk_nat_lit_from_bn get bnLastR 0
+  end
+  if or eq get curHasBoolTrue 0 0 eq get curHasBoolFalse 0 0
+    ret ERR_U32
+  end
+  c = bn_cmp ba bb
+  if eq op NAT_OP_BEQ
+    if eq c 0
+      ret mk_expr EX2_CONST uint 0 get curBoolTrueId 0 uint 0 uint 0 uint 0
+    end
+    ret mk_expr EX2_CONST uint 0 get curBoolFalseId 0 uint 0 uint 0 uint 0
+  end
+  if ne c 1
+    ret mk_expr EX2_CONST uint 0 get curBoolTrueId 0 uint 0 uint 0 uint 0
+  end
+  ret mk_expr EX2_CONST uint 0 get curBoolFalseId 0 uint 0 uint 0 uint 0
+end
+
+fn expand_nat_lit_one e uint to uint
+  blen = ulong get gExB ulong e
+  if eq blen 0
+    if eq get curHasNatZero 0 0
+      ret ERR_U32
+    end
+    ret mk_expr EX2_CONST uint 0 get curNatZeroId 0 uint 0 uint 0 uint 0
+  end
+  if eq get curHasNatSucc 0 0
+    ret ERR_U32
+  end
+  ba = bn_from_blob ulong get gExA ulong e blen
+  if eq ba BN_ERR_ID
+    ret ERR_U32
+  end
+  b1 = bn_from_u64 1
+  if eq b1 BN_ERR_ID
+    ret ERR_U32
+  end
+  pred = bn_sub ba b1
+  if eq pred BN_ERR_ID
+    ret ERR_U32
+  end
+  pe = mk_nat_lit_from_bn pred
+  if eq pe ERR_U32
+    ret ERR_U32
+  end
+  sc = mk_expr EX2_CONST uint 0 get curNatSuccId 0 uint 0 uint 0 uint 0
+  if eq sc ERR_U32
+    ret ERR_U32
+  end
+  ret mk_expr EX2_APP uint 0 sc pe uint 0 uint 0
+end
+
+fn unwrap_spine_indSp e uint to ulong
+  cur = e
+  n = ulong 0
+  while eq get gExKind ulong cur EX2_APP bound 512
+    if ge n 512
+      ret 513
+    end
+    put indRetArgs n get gExB ulong cur
+    n = add n 1
+    cur = get gExA ulong cur
+    while eq get gExKind ulong cur EX2_MDATA bound 64
+      cur = get gExA ulong cur
+    end
+  end
+  for i ulong n bound 512
+    put indSpArgs i get indRetArgs sub sub n 1 i
+  end
+  put indCtorTmp 0 cur
+  ret n
+end
+
+fn whnf_try_proj_reduce sNm uint idx uint sw uint to uint
+  n = unwrap_spine_indSp sw
+  if gt n 512
+    ret ERR_U32
+  end
+  hd = get indCtorTmp 0
+  if ne get gExKind ulong hd EX2_CONST
+    ret ERR_U32
+  end
+  cdi = env_lookup get gExA ulong hd
+  if eq cdi ulong 0xffffffffffffffff
+    ret ERR_U32
+  end
+  if ne get gDcKind cdi DECL_CTOR
+    ret ERR_U32
+  end
+  ci = ulong get gDcMetaIdx cdi
+  ii = ulong get gCtorInd ci
+  if eq name_eq get gIndNm ii sNm 0
+    ret ERR_U32
+  end
+  nPar = ulong get gIndNPar ii
+  nFld = ulong get gCtorNFld ci
+  if ne n add nPar nFld
+    ret ERR_U32
+  end
+  if ge ulong idx nFld
+    ret ERR_U32
+  end
+  ret get indSpArgs add nPar ulong idx
+end
+
+fn whnf_try_quot_reduce qw uint fExpr uint to uint
+  n = unwrap_spine_indSp qw
+  if ne n 3
+    ret ERR_U32
+  end
+  hd = get indCtorTmp 0
+  if ne get gExKind ulong hd EX2_CONST
+    ret ERR_U32
+  end
+  if eq get curHasQuotMk 0 0
+    ret ERR_U32
+  end
+  if eq name_eq get gExA ulong hd get curQuotMkId 0 0
+    ret ERR_U32
+  end
+  ret mk_expr EX2_APP uint 0 fExpr get indSpArgs 2 uint 0 uint 0
+end
+
+fn whnf_build_iota_ih recC uint ri ulong asp ulong ci ulong fIdx ulong to uint
+  ii = ulong get gRecInd ri
+  nPar = ulong get gRecNPar ri
+  nIdx = ulong get gRecNIdx ri
+  nMin = ulong get gRecNMin ri
+  fldOff = ulong get gCtorFldOff ci
+  rk = ulong get gFldRecK add fldOff fIdx
+  k = sub rk 1
+  pref = recC
+  totPref = add add nPar 1 nMin
+  for j ulong totPref bound 512
+    pref = mk_expr EX2_APP uint 0 pref get whArgs sub sub asp 1 j uint 0 uint 0
+    if eq pref ERR_U32
+      ret ERR_U32
+    end
+  end
+  fldVal = get indFldFv fIdx
+  if and eq k 0 eq nIdx 0
+    ret mk_expr EX2_APP uint 0 pref fldVal uint 0 uint 0
+  end
+  cdi = ulong get gCtorDecl ci
+  indDi = ulong get gIndDecl ii
+  lpShift = ulong get gRecHasElimU ri
+  lvo = add get gExB ulong recC uint lpShift
+  cty = expr_inst_levels get gDcTy cdi get gDcLpOff cdi lvo get gDcLpLen indDi
+  if eq cty ERR_U32
+    ret ERR_U32
+  end
+  for p ulong nPar bound 256
+    if ne get gExKind ulong cty EX2_FORALL
+      ret ERR_U32
+    end
+    cty = expr_inst_bvar get gExC ulong cty uint 0 get whArgs sub sub asp 1 p
+    if eq cty ERR_U32
+      ret ERR_U32
+    end
+  end
+  for f ulong fIdx bound 256
+    if ne get gExKind ulong cty EX2_FORALL
+      ret ERR_U32
+    end
+    cty = expr_inst_bvar get gExC ulong cty uint 0 get indFldFv f
+    if eq cty ERR_U32
+      ret ERR_U32
+    end
+  end
+  if ne get gExKind ulong cty EX2_FORALL
+    ret ERR_U32
+  end
+  fdom = get gExB ulong cty
+  for b ulong k bound 256
+    if ne get gExKind ulong fdom EX2_FORALL
+      ret ERR_U32
+    end
+    put indLocDom b get gExB ulong fdom
+    fdom = get gExC ulong fdom
+  end
+  sn = unwrap_spine_indSp fdom
+  if ne sn add nPar nIdx
+    ret ERR_U32
+  end
+  body = pref
+  for x ulong nIdx bound 256
+    body = mk_expr EX2_APP uint 0 body get indSpArgs add nPar x uint 0 uint 0
+    if eq body ERR_U32
+      ret ERR_U32
+    end
+  end
+  fApp = fldVal
+  for b ulong k bound 256
+    bv = mk_expr EX2_BVAR uint 0 uint sub sub k 1 b uint 0 uint 0 uint 0
+    if eq bv ERR_U32
+      ret ERR_U32
+    end
+    fApp = mk_expr EX2_APP uint 0 fApp bv uint 0 uint 0
+    if eq fApp ERR_U32
+      ret ERR_U32
+    end
+  end
+  body = mk_expr EX2_APP uint 0 body fApp uint 0 uint 0
+  if eq body ERR_U32
+    ret ERR_U32
+  end
+  b = k
+  while gt b 0 bound 256
+    b = sub b 1
+    body = mk_expr EX2_LAM uint 0 uint 0 get indLocDom b body uint 0
+    if eq body ERR_U32
+      ret ERR_U32
+    end
+  end
+  ret body
+end
+
+fn whnf_try_iota_reduce recC uint ri ulong asp ulong majorW uint to uint
+  ii = ulong get gRecInd ri
+  nPar = ulong get gRecNPar ri
+  nIdx = ulong get gRecNIdx ri
+  nMin = ulong get gRecNMin ri
+  matched = ulong 0
+  cidx = ulong 0
+  ci = ulong 0
+  nFld = ulong 0
+  mk = get gExKind ulong majorW
+  if eq mk EX2_NAT_LIT
+    if eq get curHasNat 0 1
+      if eq name_eq get gIndNm ii get curNatNameId 0 1
+        blen = ulong get gExB ulong majorW
+        if eq blen 0
+          cidx = 0
+          ci = find_ind_ctor ii uint 0
+          nFld = 0
+          matched = 1
+        else
+          ba = bn_from_blob ulong get gExA ulong majorW blen
+          if eq ba BN_ERR_ID
+            ret ERR_U32
+          end
+          b1 = bn_from_u64 1
+          if eq b1 BN_ERR_ID
+            ret ERR_U32
+          end
+          pred = bn_sub ba b1
+          if eq pred BN_ERR_ID
+            ret ERR_U32
+          end
+          pe = mk_nat_lit_from_bn pred
+          if eq pe ERR_U32
+            ret ERR_U32
+          end
+          cidx = 1
+          ci = find_ind_ctor ii uint 1
+          nFld = 1
+          put indFldFv 0 pe
+          matched = 1
+        end
+      end
+    end
+  end
+  if eq matched 0
+    sn = unwrap_spine_indSp majorW
+    if le sn 512
+      hd = get indCtorTmp 0
+      if eq get gExKind ulong hd EX2_CONST
+        cdi = env_lookup get gExA ulong hd
+        if ne cdi ulong 0xffffffffffffffff
+          if eq get gDcKind cdi DECL_CTOR
+            ci0 = ulong get gDcMetaIdx cdi
+            if eq ulong get gCtorInd ci0 ii
+              nf0 = ulong get gCtorNFld ci0
+              if eq sn add nPar nf0
+                cidx = ulong get gCtorCidx ci0
+                ci = ci0
+                nFld = nf0
+                for j ulong nFld bound 256
+                  put indFldFv j get indSpArgs add nPar j
+                end
+                matched = 1
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  if eq matched 0
+    if and eq get gIndIsProp ii uint 0 and eq get gIndNCtors ii uint 1 and eq get gIndIsRec ii uint 0 eq nIdx 0
+      ci0 = find_ind_ctor ii uint 0
+      if ne ci0 ulong 0xffffffffffffffff
+        cidx = 0
+        ci = ci0
+        nFld = ulong get gCtorNFld ci0
+        for j ulong nFld bound 256
+          pj = mk_expr EX2_PROJ uint 0 get gIndNm ii uint j majorW uint 0
+          if eq pj ERR_U32
+            ret ERR_U32
+          end
+          put indFldFv j pj
+        end
+        matched = 1
+      end
+    end
+  end
+  if or eq matched 0 eq ci ulong 0xffffffffffffffff
+    ret ERR_U32
+  end
+  if ge cidx nMin
+    ret ERR_U32
+  end
+  minPos = add add nPar 1 cidx
+  res = get whArgs sub sub asp 1 minPos
+  for j ulong nFld bound 256
+    res = mk_expr EX2_APP uint 0 res get indFldFv j uint 0 uint 0
+    if eq res ERR_U32
+      ret ERR_U32
+    end
+  end
+  fldOff = ulong get gCtorFldOff ci
+  for j ulong nFld bound 256
+    if gt get gFldRecK add fldOff j uint 0
+      ih = whnf_build_iota_ih recC ri asp ci j
+      if eq ih ERR_U32
+        ret ERR_U32
+      end
+      res = mk_expr EX2_APP uint 0 res ih uint 0 uint 0
+      if eq res ERR_U32
+        ret ERR_U32
+      end
+    end
+  end
+  ret res
+end
+
+fn whnf_try_delta_const cExpr uint to uint
+  di2 = env_lookup get gExA ulong cExpr
+  if eq di2 ulong 0xffffffffffffffff
+    ret ERR_U32
+  end
+  if ne get gDcKind di2 DECL_DEF
+    ret ERR_U32
+  end
+  ret expr_inst_levels get gDcVal di2 get gDcLpOff di2 get gExB ulong cExpr get gExC ulong cExpr
+end
+
+note WHNF: iterative frame-stack WHNF (beta, zeta, delta, proj, iota, Quot, Nat-lit; zero recursion)
 fn whnf_ex root uint allowDelta ulong to uint
   e = root
   asp = ulong 0
-  done = ulong 0
+  base = ulong 0
+  fsp = ulong 0
+  curAllow = allowDelta
   for step ulong WHNF_BUDGET bound 100001
     k = get gExKind ulong e
     if eq k EX2_MDATA
@@ -3730,7 +4727,7 @@ fn whnf_ex root uint allowDelta ulong to uint
       continue
     end
     if eq k EX2_LAM
-      if gt asp 0
+      if gt asp base
         asp = sub asp 1
         arg = get whArgs asp
         e = expr_inst_bvar get gExC ulong e uint 0 arg
@@ -3739,8 +4736,6 @@ fn whnf_ex root uint allowDelta ulong to uint
         end
         continue
       end
-      done = 1
-      break
     end
     if eq k EX2_LET
       e = expr_inst_bvar get gExD ulong e uint 0 get gExC ulong e
@@ -3757,40 +4752,284 @@ fn whnf_ex root uint allowDelta ulong to uint
           continue
         end
       end
-      done = 1
-      break
+    end
+    if eq k EX2_PROJ
+      if ge fsp 256
+        put gErr 0 K_ERR_CAPACITY
+        ret ERR_U32
+      end
+      put whFrKind fsp WH_FR_PROJ
+      put whFrBase fsp asp
+      put whFrA fsp get gExA ulong e
+      put whFrB fsp get gExB ulong e
+      put whFrC fsp uint base
+      put whFrAllow fsp curAllow
+      fsp = add fsp 1
+      base = asp
+      curAllow = 1
+      e = get gExC ulong e
+      continue
     end
     if eq k EX2_CONST
-      if eq allowDelta 1
-        di = env_lookup get gExA ulong e
-        if ne di ulong 0xffffffffffffffff
-          if eq get gDcKind di DECL_DEF
-            e = expr_inst_levels get gDcVal di get gDcLpOff di get gExB ulong e get gExC ulong e
-            if eq e ERR_U32
+      nm = get gExA ulong e
+      nArgs = sub asp base
+      di = env_lookup nm
+      if ne di ulong 0xffffffffffffffff
+        dk = get gDcKind di
+        if eq dk DECL_REC
+          ri = ulong get gDcMetaIdx di
+          needA = add add add ulong get gRecNPar ri 1 ulong get gRecNMin ri add ulong get gRecNIdx ri 1
+          if ge nArgs needA
+            if ge fsp 256
+              put gErr 0 K_ERR_CAPACITY
               ret ERR_U32
             end
+            majIdx = sub needA 1
+            put whFrKind fsp WH_FR_IOTA
+            put whFrBase fsp asp
+            put whFrA fsp e
+            put whFrB fsp uint base
+            put whFrC fsp uint ri
+            put whFrAllow fsp curAllow
+            fsp = add fsp 1
+            e = get whArgs sub sub asp 1 majIdx
+            base = asp
+            curAllow = 1
             continue
           end
         end
+        if eq get curHasQuotLift 0 1
+          if and eq name_eq nm get curQuotLiftId 0 1 ge nArgs 6
+            if ge fsp 256
+              put gErr 0 K_ERR_CAPACITY
+              ret ERR_U32
+            end
+            put whFrKind fsp WH_FR_QUOT
+            put whFrBase fsp asp
+            put whFrA fsp e
+            put whFrB fsp uint base
+            put whFrC fsp uint 0
+            put whFrAllow fsp curAllow
+            fsp = add fsp 1
+            e = get whArgs sub asp 6
+            base = asp
+            curAllow = 1
+            continue
+          end
+        end
+        if eq get curHasNatSucc 0 1
+          if and eq name_eq nm get curNatSuccId 0 1 ge nArgs 1
+            if ge fsp 256
+              put gErr 0 K_ERR_CAPACITY
+              ret ERR_U32
+            end
+            put whFrKind fsp WH_FR_NAT1
+            put whFrBase fsp asp
+            put whFrA fsp e
+            put whFrB fsp uint base
+            put whFrC fsp uint 0
+            put whFrAllow fsp curAllow
+            fsp = add fsp 1
+            e = get whArgs sub asp 1
+            base = asp
+            curAllow = 1
+            continue
+          end
+        end
+        nop = nat_op_code nm
+        if and gt nop uint 0 ge nArgs 2
+          if ge fsp 256
+            put gErr 0 K_ERR_CAPACITY
+            ret ERR_U32
+          end
+          put whFrKind fsp WH_FR_NAT2_A
+          put whFrBase fsp asp
+          put whFrA fsp e
+          put whFrB fsp uint base
+          put whFrC fsp nop
+          put whFrAllow fsp curAllow
+          fsp = add fsp 1
+          e = get whArgs sub asp 1
+          base = asp
+          curAllow = 1
+          continue
+        end
+        if and eq curAllow 1 eq dk DECL_DEF
+          e = expr_inst_levels get gDcVal di get gDcLpOff di get gExB ulong e get gExC ulong e
+          if eq e ERR_U32
+            ret ERR_U32
+          end
+          continue
+        end
       end
-      done = 1
-      break
     end
-    done = 1
-    break
-  end
-  if eq done 0
-    put gErr 0 K_ERR_CAPACITY
-    ret ERR_U32
-  end
-  while gt asp 0 bound 2048
-    asp = sub asp 1
-    e = mk_expr EX2_APP uint 0 e get whArgs asp uint 0 uint 0
-    if eq e ERR_U32
-      ret ERR_U32
+    note No local reduction possible: rebuild current spine and unwind frame stack
+    unw = ulong 1
+    while eq unw 1 bound 257
+      while gt asp base bound 2048
+        asp = sub asp 1
+        e = mk_expr EX2_APP uint 0 e get whArgs asp uint 0 uint 0
+        if eq e ERR_U32
+          ret ERR_U32
+        end
+      end
+      if eq fsp 0
+        ret e
+      end
+      fsp = sub fsp 1
+      fk = get whFrKind fsp
+      fBase = get whFrBase fsp
+      fA = get whFrA fsp
+      fB = get whFrB fsp
+      fC = get whFrC fsp
+      fAllow = get whFrAllow fsp
+      if eq fk WH_FR_PROJ
+        asp = fBase
+        base = ulong fC
+        curAllow = fAllow
+        pr = whnf_try_proj_reduce fA fB e
+        if ne pr ERR_U32
+          e = pr
+          unw = 0
+          continue
+        end
+        if ne get gErr 0 K_OK
+          ret ERR_U32
+        end
+        e = mk_expr EX2_PROJ uint 0 fA fB e uint 0
+        if eq e ERR_U32
+          ret ERR_U32
+        end
+        continue
+      end
+      if eq fk WH_FR_QUOT
+        asp = fBase
+        base = ulong fB
+        curAllow = fAllow
+        qr = whnf_try_quot_reduce e get whArgs sub asp 4
+        if ne qr ERR_U32
+          e = qr
+          asp = sub asp 6
+          unw = 0
+          continue
+        end
+        if ne get gErr 0 K_OK
+          ret ERR_U32
+        end
+        put whArgs sub asp 6 e
+        e = fA
+        continue
+      end
+      if eq fk WH_FR_IOTA
+        asp = fBase
+        base = ulong fB
+        curAllow = fAllow
+        ri = ulong fC
+        needA = add add add ulong get gRecNPar ri 1 ulong get gRecNMin ri add ulong get gRecNIdx ri 1
+        ir = whnf_try_iota_reduce fA ri asp e
+        if ne ir ERR_U32
+          e = ir
+          asp = sub asp needA
+          unw = 0
+          continue
+        end
+        if ne get gErr 0 K_OK
+          ret ERR_U32
+        end
+        put whArgs sub asp needA e
+        e = fA
+        continue
+      end
+      if eq fk WH_FR_NAT1
+        asp = fBase
+        base = ulong fB
+        curAllow = fAllow
+        bn0 = nat_expr_to_bn e
+        if ne bn0 BN_ERR_ID
+          b1 = bn_from_u64 1
+          if eq b1 BN_ERR_ID
+            ret ERR_U32
+          end
+          bn1 = bn_add bn0 b1
+          if eq bn1 BN_ERR_ID
+            ret ERR_U32
+          end
+          ne_ = mk_nat_lit_from_bn bn1
+          if eq ne_ ERR_U32
+            ret ERR_U32
+          end
+          e = ne_
+          asp = sub asp 1
+          unw = 0
+          continue
+        end
+        put whArgs sub asp 1 e
+        e = fA
+        continue
+      end
+      if eq fk WH_FR_NAT2_A
+        asp = fBase
+        base = ulong fB
+        curAllow = fAllow
+        put whArgs sub asp 1 e
+        if ne nat_expr_to_bn e BN_ERR_ID
+          put whFrKind fsp WH_FR_NAT2_B
+          put whFrBase fsp asp
+          put whFrA fsp fA
+          put whFrB fsp fB
+          put whFrC fsp fC
+          put whFrAllow fsp curAllow
+          fsp = add fsp 1
+          e = get whArgs sub asp 2
+          base = asp
+          curAllow = 1
+          unw = 0
+          continue
+        end
+        if eq curAllow 1
+          du = whnf_try_delta_const fA
+          if ne du ERR_U32
+            e = du
+            unw = 0
+            continue
+          end
+          if ne get gErr 0 K_OK
+            ret ERR_U32
+          end
+        end
+        e = fA
+        continue
+      end
+      asp = fBase
+      base = ulong fB
+      curAllow = fAllow
+      put whArgs sub asp 2 e
+      nr = eval_nat_op fC get whArgs sub asp 1 e
+      if ne nr ERR_U32
+        e = nr
+        asp = sub asp 2
+        unw = 0
+        continue
+      end
+      if ne get gErr 0 K_OK
+        ret ERR_U32
+      end
+      if eq curAllow 1
+        du = whnf_try_delta_const fA
+        if ne du ERR_U32
+          e = du
+          unw = 0
+          continue
+        end
+        if ne get gErr 0 K_OK
+          ret ERR_U32
+        end
+      end
+      e = fA
     end
   end
-  ret e
+  put gErr 0 K_ERR_CAPACITY
+  ret ERR_U32
 end
 
 fn unwrap_mdata e uint to uint
@@ -4025,9 +5264,23 @@ fn dtt_step_infer e uint to ulong
     end
     ret res_push ne_
   end
-  if or eq k EX2_PROJ eq k EX2_STR_LIT
-    put gErr 0 K_ERR_UNSUPPORTED
-    ret K_ERR_UNSUPPORTED
+  if eq k EX2_STR_LIT
+    if eq get curHasStr 0 0
+      put gErr 0 K_ERR_TYPE
+      ret K_ERR_TYPE
+    end
+    ne_ = mk_expr EX2_CONST uint 0 get curStrNameId 0 uint 0 uint 0 uint 0
+    if eq ne_ ERR_U32
+      ret K_ERR_CAPACITY
+    end
+    ret res_push ne_
+  end
+  if eq k EX2_PROJ
+    rc = wk_push OP_INFER_PROJ e uint 0 uint 0 uint 0
+    if ne rc K_OK
+      ret rc
+    end
+    ret wk_push OP_INFER get gExC ulong e uint 0 uint 0 uint 0
   end
   if eq k EX2_APP
     rc = wk_push OP_INFER_APP_FN get gExB ulong e uint 0 uint 0 uint 0
@@ -4061,6 +5314,109 @@ fn dtt_step_infer e uint to ulong
   ret K_ERR_CORRUPT
 end
 
+fn try_match_k_rec e uint to ulong
+  sn = unwrap_spine_indSp e
+  if gt sn 512
+    ret 0
+  end
+  hd = get indCtorTmp 0
+  if ne get gExKind ulong hd EX2_CONST
+    ret 0
+  end
+  di = env_lookup get gExA ulong hd
+  if eq di ulong 0xffffffffffffffff
+    ret 0
+  end
+  if ne get gDcKind di DECL_REC
+    ret 0
+  end
+  ri = ulong get gDcMetaIdx di
+  if eq get gRecK ri uint 0
+    ret 0
+  end
+  nPar = ulong get gRecNPar ri
+  nIdx = ulong get gRecNIdx ri
+  nMin = ulong get gRecNMin ri
+  needA = add add add nPar 1 nMin add nIdx 1
+  if lt sn needA
+    ret 0
+  end
+  ii = ulong get gRecInd ri
+  ci0 = find_ind_ctor ii uint 0
+  if eq ci0 ulong 0xffffffffffffffff
+    ret 0
+  end
+  cdi = ulong get gCtorDecl ci0
+  indDi = ulong get gIndDecl ii
+  lpShift = ulong get gRecHasElimU ri
+  lvo = add get gExB ulong hd uint lpShift
+  cty = expr_inst_levels get gDcTy cdi get gDcLpOff cdi lvo get gDcLpLen indDi
+  if eq cty ERR_U32
+    ret 0
+  end
+  for p ulong nPar bound 256
+    if ne get gExKind ulong cty EX2_FORALL
+      cty = whnf_ex cty 1
+      if eq cty ERR_U32
+        ret 0
+      end
+    end
+    if ne get gExKind ulong cty EX2_FORALL
+      ret 0
+    end
+    cty = expr_inst_bvar get gExC ulong cty uint 0 get indSpArgs p
+    if eq cty ERR_U32
+      ret 0
+    end
+  end
+  red = get indSpArgs add nPar 1
+  exi = needA
+  while lt exi sn bound 512
+    red = mk_expr EX2_APP uint 0 red get indSpArgs exi uint 0 uint 0
+    if eq red ERR_U32
+      ret 0
+    end
+    exi = add exi 1
+  end
+  put kRedArgs 0 get indSpArgs sub needA 1
+  put kRedArgs 1 cty
+  put kRedArgs 2 red
+  ret 1
+end
+
+fn try_match_struct_eta e uint to ulong
+  sn = unwrap_spine_indSp e
+  if gt sn 512
+    ret 0
+  end
+  hd = get indCtorTmp 0
+  if ne get gExKind ulong hd EX2_CONST
+    ret 0
+  end
+  cdi = env_lookup get gExA ulong hd
+  if eq cdi ulong 0xffffffffffffffff
+    ret 0
+  end
+  if ne get gDcKind cdi DECL_CTOR
+    ret 0
+  end
+  ci = ulong get gDcMetaIdx cdi
+  ii = ulong get gCtorInd ci
+  if or ne get gIndIsProp ii uint 0 or ne get gIndNCtors ii uint 1 or ne get gIndIsRec ii uint 0 ne get gIndNIdx ii uint 0
+    ret 0
+  end
+  nPar = ulong get gIndNPar ii
+  nFld = ulong get gCtorNFld ci
+  if ne sn add nPar nFld
+    ret 0
+  end
+  for j ulong nFld bound 256
+    put sEtaArgs j get indSpArgs add nPar j
+  end
+  put sEtaArgs nFld get gIndNm ii
+  ret add nFld 1
+end
+
 fn dtt_step_defeq_core a1 uint b1 uint to ulong
   if eq a1 b1
     ret res_push uint 1
@@ -4076,6 +5432,33 @@ fn dtt_step_defeq_core a1 uint b1 uint to ulong
   end
   if and eq ka EX2_NAT_LIT eq kb EX2_NAT_LIT
     ret res_push uint nat_lit_eq a1 b1
+  end
+  if and eq ka EX2_STR_LIT eq kb EX2_STR_LIT
+    ret res_push uint nat_lit_eq a1 b1
+  end
+  if eq ka EX2_NAT_LIT
+    aExp = expand_nat_lit_one a1
+    if ne aExp ERR_U32
+      ret wk_push OP_DEFEQ_CORE aExp b1 uint 0 uint 0
+    end
+    if ne get gErr 0 K_OK
+      ret get gErr 0
+    end
+  end
+  if eq kb EX2_NAT_LIT
+    bExp = expand_nat_lit_one b1
+    if ne bExp ERR_U32
+      ret wk_push OP_DEFEQ_CORE a1 bExp uint 0 uint 0
+    end
+    if ne get gErr 0 K_OK
+      ret get gErr 0
+    end
+  end
+  if and eq ka EX2_PROJ eq kb EX2_PROJ
+    if and eq name_eq get gExA ulong a1 get gExA ulong b1 1 eq get gExB ulong a1 get gExB ulong b1
+      ret wk_push OP_DEFEQ get gExC ulong a1 get gExC ulong b1 uint 0 uint 0
+    end
+    ret res_push uint 0
   end
   if and eq ka EX2_FVAR eq kb EX2_FVAR
     if eq get gExA ulong a1 get gExA ulong b1
@@ -4168,6 +5551,18 @@ fn dtt_step_defeq_core a1 uint b1 uint to ulong
     end
     ret res_push uint 0
   end
+  if and eq kha EX2_PROJ eq khb EX2_PROJ
+    if and eq name_eq get gExA ulong ha get gExA ulong hb 1 and eq get gExB ulong ha get gExB ulong hb eq na nb
+      for j ulong na bound 1024
+        rc = wk_push OP_AND_NEXT get whArgsA j get whArgsB j uint 0 uint 0
+        if ne rc K_OK
+          ret rc
+        end
+      end
+      ret wk_push OP_DEFEQ get gExC ulong ha get gExC ulong hb uint 0 uint 0
+    end
+    ret res_push uint 0
+  end
   sameConst = ulong 0
   if and eq kha EX2_CONST eq khb EX2_CONST
     if and eq name_eq get gExA ulong ha get gExA ulong hb 1 eq na nb
@@ -4213,6 +5608,42 @@ fn dtt_step_defeq_core a1 uint b1 uint to ulong
   dia = head_def_decl_idx a1
   dib = head_def_decl_idx b1
   if and eq dia ulong 0xffffffffffffffff eq dib ulong 0xffffffffffffffff
+    if eq try_match_k_rec a1 1
+      rc = wk_push OP_K_APPLY_A get kRedArgs 2 b1 a1 uint 0
+      if ne rc K_OK
+        ret rc
+      end
+      rc = wk_push OP_K_CHECK_A get kRedArgs 1 uint 0 uint 0 uint 0
+      if ne rc K_OK
+        ret rc
+      end
+      ret wk_push OP_INFER get kRedArgs 0 uint 0 uint 0 uint 0
+    end
+    if eq try_match_k_rec b1 1
+      rc = wk_push OP_K_APPLY_B a1 get kRedArgs 2 uint 0 uint 0
+      if ne rc K_OK
+        ret rc
+      end
+      rc = wk_push OP_K_CHECK_B get kRedArgs 1 uint 0 uint 0 uint 0
+      if ne rc K_OK
+        ret rc
+      end
+      ret wk_push OP_INFER get kRedArgs 0 uint 0 uint 0 uint 0
+    end
+    if gt try_match_struct_eta a1 0
+      rc = wk_push OP_SETA_CHK a1 b1 uint 0 uint 0
+      if ne rc K_OK
+        ret rc
+      end
+      ret wk_push OP_INFER b1 uint 0 uint 0 uint 0
+    end
+    if gt try_match_struct_eta b1 0
+      rc = wk_push OP_SETA_CHK b1 a1 uint 0 uint 0
+      if ne rc K_OK
+        ret rc
+      end
+      ret wk_push OP_INFER a1 uint 0 uint 0 uint 0
+    end
     ret res_push uint 0
   end
   if eq dib ulong 0xffffffffffffffff
@@ -4409,17 +5840,144 @@ fn dtt_step_infer_cont op uint a uint b uint c uint to ulong
     end
     ret wk_push OP_INFER bo uint 0 uint 0 uint 0
   end
-  bty = res_pop
-  ctx_pop
-  abs = expr_abstract bty b uint 0
-  if eq abs ERR_U32
+  if eq op OP_INFER_LET_FIN
+    bty = res_pop
+    ctx_pop
+    abs = expr_abstract bty b uint 0
+    if eq abs ERR_U32
+      ret K_ERR_CAPACITY
+    end
+    sub_ = expr_inst_bvar abs uint 0 a
+    if eq sub_ ERR_U32
+      ret K_ERR_CAPACITY
+    end
+    ret res_push sub_
+  end
+  if eq op OP_INFER_PROJ
+    sTyW = whnf_ex res_pop 1
+    if eq sTyW ERR_U32
+      ret K_ERR_CAPACITY
+    end
+    sNm = get gExA ulong a
+    fIdx = ulong get gExB ulong a
+    sExpr = get gExC ulong a
+    indDi = env_lookup sNm
+    if eq indDi ulong 0xffffffffffffffff
+      put gErr 0 K_ERR_TYPE
+      ret K_ERR_TYPE
+    end
+    if ne get gDcKind indDi DECL_IND
+      put gErr 0 K_ERR_TYPE
+      ret K_ERR_TYPE
+    end
+    ii = ulong get gDcMetaIdx indDi
+    if or ne get gIndNCtors ii uint 1 or ne get gIndNIdx ii uint 0 ne get gIndIsRec ii uint 0
+      put gErr 0 K_ERR_TYPE
+      ret K_ERR_TYPE
+    end
+    ci0 = find_ind_ctor ii uint 0
+    if eq ci0 ulong 0xffffffffffffffff
+      put gErr 0 K_ERR_TYPE
+      ret K_ERR_TYPE
+    end
+    if ge fIdx ulong get gCtorNFld ci0
+      put gErr 0 K_ERR_TYPE
+      ret K_ERR_TYPE
+    end
+    sn = unwrap_spine_indSp sTyW
+    if ne sn ulong get gIndNPar ii
+      put gErr 0 K_ERR_TYPE
+      ret K_ERR_TYPE
+    end
+    hd = get indCtorTmp 0
+    if ne get gExKind ulong hd EX2_CONST
+      put gErr 0 K_ERR_TYPE
+      ret K_ERR_TYPE
+    end
+    if eq name_eq get gExA ulong hd sNm 0
+      put gErr 0 K_ERR_TYPE
+      ret K_ERR_TYPE
+    end
+    cdi = ulong get gCtorDecl ci0
+    cty = expr_inst_levels get gDcTy cdi get gDcLpOff cdi get gExB ulong hd get gExC ulong hd
+    if eq cty ERR_U32
+      ret K_ERR_CAPACITY
+    end
+    nPar = ulong get gIndNPar ii
+    for p ulong nPar bound 256
+      if ne get gExKind ulong cty EX2_FORALL
+        cty = whnf_ex cty 1
+        if eq cty ERR_U32
+          ret K_ERR_CAPACITY
+        end
+      end
+      if ne get gExKind ulong cty EX2_FORALL
+        put gErr 0 K_ERR_TYPE
+        ret K_ERR_TYPE
+      end
+      cty = expr_inst_bvar get gExC ulong cty uint 0 get indSpArgs p
+      if eq cty ERR_U32
+        ret K_ERR_CAPACITY
+      end
+    end
+    for f ulong fIdx bound 256
+      if ne get gExKind ulong cty EX2_FORALL
+        cty = whnf_ex cty 1
+        if eq cty ERR_U32
+          ret K_ERR_CAPACITY
+        end
+      end
+      if ne get gExKind ulong cty EX2_FORALL
+        put gErr 0 K_ERR_TYPE
+        ret K_ERR_TYPE
+      end
+      pj = mk_expr EX2_PROJ uint 0 sNm uint f sExpr uint 0
+      if eq pj ERR_U32
+        ret K_ERR_CAPACITY
+      end
+      cty = expr_inst_bvar get gExC ulong cty uint 0 pj
+      if eq cty ERR_U32
+        ret K_ERR_CAPACITY
+      end
+    end
+    if ne get gExKind ulong cty EX2_FORALL
+      cty = whnf_ex cty 1
+      if eq cty ERR_U32
+        ret K_ERR_CAPACITY
+      end
+    end
+    if ne get gExKind ulong cty EX2_FORALL
+      put gErr 0 K_ERR_TYPE
+      ret K_ERR_TYPE
+    end
+    fldTy = get gExB ulong cty
+    if eq get gIndIsProp ii uint 1
+      rc = wk_push OP_INFER_PROJ_PROP fldTy uint 0 uint 0 uint 0
+      if ne rc K_OK
+        ret rc
+      end
+      ret wk_push OP_INFER fldTy uint 0 uint 0 uint 0
+    end
+    ret res_push fldTy
+  end
+  note OP_INFER_PROJ_PROP
+  fsW = whnf_ex res_pop 1
+  if eq fsW ERR_U32
     ret K_ERR_CAPACITY
   end
-  sub_ = expr_inst_bvar abs uint 0 a
-  if eq sub_ ERR_U32
+  if ne get gExKind ulong fsW EX2_SORT
+    put gErr 0 K_ERR_LARGE_ELIM
+    ret K_ERR_LARGE_ELIM
+  end
+  iz = lvl_eq get gExA ulong fsW uint 0
+  if eq iz 2
     ret K_ERR_CAPACITY
   end
-  ret res_push sub_
+  if eq iz 0
+    put gErr 0 K_ERR_LARGE_ELIM
+    ret K_ERR_LARGE_ELIM
+  end
+  ret res_push a
 end
 
 fn dtt_step_defeq_cont op uint a uint b uint c uint to ulong
@@ -4543,16 +6101,100 @@ fn dtt_step_defeq_cont op uint a uint b uint c uint to ulong
     end
     ret wk_push OP_DEFEQ a b uint 0 uint 0
   end
-  aok = res_pop
-  if eq aok uint 1
-    ret res_push uint 1
+  if eq op OP_DELTA_FALLBACK
+    aok = res_pop
+    if eq aok uint 1
+      ret res_push uint 1
+    end
+    a2 = delta_unfold_head a
+    b2 = delta_unfold_head b
+    if or eq a2 ERR_U32 eq b2 ERR_U32
+      ret res_push uint 0
+    end
+    ret wk_push OP_DEFEQ_CORE a2 b2 uint 0 uint 0
   end
-  a2 = delta_unfold_head a
-  b2 = delta_unfold_head b
-  if or eq a2 ERR_U32 eq b2 ERR_U32
+  if eq op OP_K_CHECK_A
+    majTy = res_pop
+    ret wk_push OP_DEFEQ majTy a uint 0 uint 0
+  end
+  if eq op OP_K_APPLY_A
+    kok = res_pop
+    if eq kok uint 1
+      a2 = whnf_ex a 0
+      if eq a2 ERR_U32
+        ret K_ERR_CAPACITY
+      end
+      ret wk_push OP_DEFEQ_CORE a2 b uint 0 uint 0
+    end
+    if eq try_match_k_rec b 1
+      rc = wk_push OP_K_APPLY_B c get kRedArgs 2 uint 0 uint 0
+      if ne rc K_OK
+        ret rc
+      end
+      rc = wk_push OP_K_CHECK_B get kRedArgs 1 uint 0 uint 0 uint 0
+      if ne rc K_OK
+        ret rc
+      end
+      ret wk_push OP_INFER get kRedArgs 0 uint 0 uint 0 uint 0
+    end
     ret res_push uint 0
   end
-  ret wk_push OP_DEFEQ_CORE a2 b2 uint 0 uint 0
+  if eq op OP_K_CHECK_B
+    majTy = res_pop
+    ret wk_push OP_DEFEQ majTy a uint 0 uint 0
+  end
+  if eq op OP_K_APPLY_B
+    kok = res_pop
+    if eq kok uint 1
+      b2 = whnf_ex b 0
+      if eq b2 ERR_U32
+        ret K_ERR_CAPACITY
+      end
+      ret wk_push OP_DEFEQ_CORE a b2 uint 0 uint 0
+    end
+    ret res_push uint 0
+  end
+  note OP_SETA_CHK: a = ctorSide, b = otherSide, top of dttRes = otherTy
+  oTyW = whnf_ex res_pop 1
+  if eq oTyW ERR_U32
+    ret K_ERR_CAPACITY
+  end
+  m = try_match_struct_eta a
+  if eq m 0
+    ret res_push uint 0
+  end
+  nFld = sub m 1
+  sNm = get sEtaArgs nFld
+  sn = unwrap_spine_indSp oTyW
+  if gt sn 512
+    ret res_push uint 0
+  end
+  ohd = get indCtorTmp 0
+  if ne get gExKind ulong ohd EX2_CONST
+    ret res_push uint 0
+  end
+  if eq name_eq get gExA ulong ohd sNm 0
+    ret res_push uint 0
+  end
+  if eq nFld 0
+    ret res_push uint 1
+  end
+  for j ulong sub nFld 1 bound 256
+    pj = mk_expr EX2_PROJ uint 0 sNm uint j b uint 0
+    if eq pj ERR_U32
+      ret K_ERR_CAPACITY
+    end
+    rc = wk_push OP_AND_NEXT get sEtaArgs j pj uint 0 uint 0
+    if ne rc K_OK
+      ret rc
+    end
+  end
+  lastJ = sub nFld 1
+  pjL = mk_expr EX2_PROJ uint 0 sNm uint lastJ b uint 0
+  if eq pjL ERR_U32
+    ret K_ERR_CAPACITY
+  end
+  ret wk_push OP_DEFEQ get sEtaArgs lastJ pjL uint 0 uint 0
 end
 
 fn dtt_run to ulong
@@ -4567,7 +6209,7 @@ fn dtt_run to ulong
     if eq op OP_INFER
       rc = dtt_step_infer a
     else
-      if le op OP_INFER_LET_FIN
+      if le op OP_INFER_PROJ_PROP
         rc = dtt_step_infer_cont op a b c
       else
         if eq op OP_DEFEQ_CORE
@@ -4578,23 +6220,24 @@ fn dtt_run to ulong
       end
     end
     if ne rc K_OK
-      put gCtxLen 0 0
+      put gCtxLen 0 get gBaseCtxLen 0
       put wkSp 0 0
       put dttResSp 0 0
       ret rc
     end
   end
   if gt get wkSp 0 0
+    put gCtxLen 0 get gBaseCtxLen 0
     put gErr 0 K_ERR_CAPACITY
     ret K_ERR_CAPACITY
   end
   ret K_OK
 end
 
-fn dtt_infer_top e uint to uint
+fn dtt_infer_in_ctx e uint to uint
   put wkSp 0 0
   put dttResSp 0 0
-  put gCtxLen 0 0
+  put gBaseCtxLen 0 get gCtxLen 0
   put gErr 0 K_OK
   put gDefeqSteps 0 0
   rc = wk_push OP_INFER e uint 0 uint 0 uint 0
@@ -4611,10 +6254,10 @@ fn dtt_infer_top e uint to uint
   ret res_pop
 end
 
-fn dtt_defeq_top a uint b uint to ulong
+fn dtt_defeq_in_ctx a uint b uint to ulong
   put wkSp 0 0
   put dttResSp 0 0
-  put gCtxLen 0 0
+  put gBaseCtxLen 0 get gCtxLen 0
   put gErr 0 K_OK
   put gDefeqSteps 0 0
   rc = wk_push OP_DEFEQ a b uint 0 uint 0
@@ -4629,6 +6272,18 @@ fn dtt_defeq_top a uint b uint to ulong
     ret 2
   end
   ret ulong res_pop
+end
+
+fn dtt_infer_top e uint to uint
+  put gCtxLen 0 0
+  put gBaseCtxLen 0 0
+  ret dtt_infer_in_ctx e
+end
+
+fn dtt_defeq_top a uint b uint to ulong
+  put gCtxLen 0 0
+  put gBaseCtxLen 0 0
+  ret dtt_defeq_in_ctx a b
 end
 
 note =========================================================================
@@ -4704,8 +6359,12 @@ fn check_expr_static root uint to ulong
           end
         end
       else
-        if or eq k EX2_PROJ eq k EX2_STR_LIT
-          ret K_ERR_UNSUPPORTED
+        if eq k EX2_PROJ
+          if ge add sp 1 8192
+            ret K_ERR_CAPACITY
+          end
+          put tmWkId sp get gExC ulong id
+          sp = add sp 1
         else
           if eq k EX2_APP
             if ge add sp 2 8192
@@ -4774,11 +6433,1300 @@ fn mk_canonical_propext_ty to uint
   ret mk_expr EX2_FORALL uint 0 uint 0 eProp eForB uint 0
 end
 
-fn admit_one_decl di ulong to ulong
-  k = get gDcKind di
-  if ge k DECL_QUOT
+fn mk_canonical_propext_lean4_ty to uint
+  if or eq get curHasEq 0 0 eq get curHasIff 0 0
+    ret ERR_U32
+  end
+  lv1 = mk_lvl LVL_SUCC uint 0 uint 0
+  if eq lv1 ERR_U32
+    ret ERR_U32
+  end
+  lvo = mk_ll_slice_push lv1
+  if eq lvo ERR_U32
+    ret ERR_U32
+  end
+  eProp = mk_expr EX2_SORT uint 0 uint 0 uint 0 uint 0 uint 0
+  eBv0 = mk_expr EX2_BVAR uint 0 uint 0 uint 0 uint 0 uint 0
+  eBv1 = mk_expr EX2_BVAR uint 0 uint 1 uint 0 uint 0 uint 0
+  eBv2 = mk_expr EX2_BVAR uint 0 uint 2 uint 0 uint 0 uint 0
+  cIff = mk_expr EX2_CONST uint 0 get curIffNameId 0 uint 0 uint 0 uint 0
+  cEq = mk_expr EX2_CONST uint 0 get curEqNameId 0 lvo uint 1 uint 0
+  eIffAB = mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 cIff eBv1 uint 0 uint 0 eBv0 uint 0 uint 0
+  eEqAB = mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 cEq eProp uint 0 uint 0 eBv2 uint 0 uint 0 eBv1 uint 0 uint 0
+  eForH = mk_expr EX2_FORALL uint 0 uint 0 eIffAB eEqAB uint 0
+  eForB = mk_expr EX2_FORALL uint 0 uint 0 eProp eForH uint 0
+  ret mk_expr EX2_FORALL uint 0 uint 0 eProp eForB uint 0
+end
+
+fn mk_canonical_choice_ty lpo uint to uint
+  if eq get curHasNonempty 0 0
+    ret ERR_U32
+  end
+  lu = get gLl ulong lpo
+  eSortU = mk_expr EX2_SORT uint 0 lu uint 0 uint 0 uint 0
+  eBv0 = mk_expr EX2_BVAR uint 0 uint 0 uint 0 uint 0 uint 0
+  eBv1 = mk_expr EX2_BVAR uint 0 uint 1 uint 0 uint 0 uint 0
+  cNe = mk_expr EX2_CONST uint 0 get curNonemptyId 0 lpo uint 1 uint 0
+  eNeA = mk_expr EX2_APP uint 0 cNe eBv0 uint 0 uint 0
+  eBody = mk_expr EX2_FORALL uint 0 uint 0 eNeA eBv1 uint 0
+  ret mk_expr EX2_FORALL uint 0 uint 0 eSortU eBody uint 0
+end
+
+fn mk_canonical_quot_sound_ty lpo uint to uint
+  if or eq get curHasQuot 0 0 or eq get curHasQuotMk 0 0 eq get curHasEq 0 0
+    ret ERR_U32
+  end
+  lu = get gLl ulong lpo
+  eProp = mk_expr EX2_SORT uint 0 uint 0 uint 0 uint 0 uint 0
+  eSortU = mk_expr EX2_SORT uint 0 lu uint 0 uint 0 uint 0
+  eBv0 = mk_expr EX2_BVAR uint 0 uint 0 uint 0 uint 0 uint 0
+  eBv1 = mk_expr EX2_BVAR uint 0 uint 1 uint 0 uint 0 uint 0
+  eBv2 = mk_expr EX2_BVAR uint 0 uint 2 uint 0 uint 0 uint 0
+  eBv3 = mk_expr EX2_BVAR uint 0 uint 3 uint 0 uint 0 uint 0
+  eBv4 = mk_expr EX2_BVAR uint 0 uint 4 uint 0 uint 0 uint 0
+  eRTy = mk_expr EX2_FORALL uint 0 uint 0 eBv0 mk_expr EX2_FORALL uint 0 uint 0 eBv1 eProp uint 0 uint 0
+  eRab = mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 eBv2 eBv1 uint 0 uint 0 eBv0 uint 0 uint 0
+  cQ = mk_expr EX2_CONST uint 0 get curQuotId 0 lpo uint 1 uint 0
+  cQMk = mk_expr EX2_CONST uint 0 get curQuotMkId 0 lpo uint 1 uint 0
+  cEq = mk_expr EX2_CONST uint 0 get curEqNameId 0 lpo uint 1 uint 0
+  eQar = mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 cQ eBv4 uint 0 uint 0 eBv3 uint 0 uint 0
+  eMkA = mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 cQMk eBv4 uint 0 uint 0 eBv3 uint 0 uint 0 eBv2 uint 0 uint 0
+  eMkB = mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 cQMk eBv4 uint 0 uint 0 eBv3 uint 0 uint 0 eBv1 uint 0 uint 0
+  eRet = mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 cEq eQar uint 0 uint 0 eMkA uint 0 uint 0 eMkB uint 0 uint 0
+  t1 = mk_expr EX2_FORALL uint 0 uint 0 eRab eRet uint 0
+  t2 = mk_expr EX2_FORALL uint 0 uint 0 eBv2 t1 uint 0
+  t3 = mk_expr EX2_FORALL uint 0 uint 0 eBv1 t2 uint 0
+  t4 = mk_expr EX2_FORALL uint 0 uint 0 eRTy t3 uint 0
+  ret mk_expr EX2_FORALL uint 0 uint 0 eSortU t4 uint 0
+end
+
+fn admit_axiom di ulong to ulong
+  nm = get gDcNm di
+  lpo = get gDcLpOff di
+  lpl = ulong get gDcLpLen di
+  ty = get gDcTy di
+  amask = get hAxMask 0
+  if eq name_is_root_str nm tNmPropext 1
+    if or eq and amask AX_BIT_PROPEXT 0 ne lpl 0
+      ret K_ERR_UNDECL_AX
+    end
+    pxTy = mk_canonical_propext_ty
+    if eq pxTy ERR_U32
+      ret K_ERR_CAPACITY
+    end
+    eqr = dtt_defeq_top ty pxTy
+    if eq eqr 2
+      ret get gErr 0
+    end
+    if eq eqr 1
+      ret K_OK
+    end
+    if and eq get curHasEq 0 1 eq get curHasIff 0 1
+      pxL4 = mk_canonical_propext_lean4_ty
+      if eq pxL4 ERR_U32
+        ret K_ERR_CAPACITY
+      end
+      eqr2 = dtt_defeq_top ty pxL4
+      if eq eqr2 2
+        ret get gErr 0
+      end
+      if eq eqr2 1
+        ret K_OK
+      end
+    end
+    ret K_ERR_UNDECL_AX
+  end
+  if eq name_is_two_str nm tNmClassical tNmChoice 1
+    if or eq and amask AX_BIT_CHOICE 0 ne lpl 1
+      ret K_ERR_UNDECL_AX
+    end
+    chTy = mk_canonical_choice_ty lpo
+    if eq chTy ERR_U32
+      ret K_ERR_UNDECL_AX
+    end
+    eqr = dtt_defeq_top ty chTy
+    if eq eqr 2
+      ret get gErr 0
+    end
+    if eq eqr 0
+      ret K_ERR_UNDECL_AX
+    end
+    ret K_OK
+  end
+  if eq name_is_two_str nm tNmQuot tNmSound 1
+    if or eq and amask AX_BIT_QUOT_SOUND 0 ne lpl 1
+      ret K_ERR_UNDECL_AX
+    end
+    qsTy = mk_canonical_quot_sound_ty lpo
+    if eq qsTy ERR_U32
+      ret K_ERR_UNDECL_AX
+    end
+    eqr = dtt_defeq_top ty qsTy
+    if eq eqr 2
+      ret get gErr 0
+    end
+    if eq eqr 0
+      ret K_ERR_UNDECL_AX
+    end
+    ret K_OK
+  end
+  ret K_ERR_UNDECL_AX
+end
+
+fn mk_canonical_quot_lift_ty lpo uint to uint
+  if or eq get curHasQuot 0 0 or eq get curHasQuotMk 0 0 eq get curHasEq 0 0
+    ret ERR_U32
+  end
+  lu = get gLl ulong lpo
+  lv = get gLl add ulong lpo 1
+  eProp = mk_expr EX2_SORT uint 0 uint 0 uint 0 uint 0 uint 0
+  eSortU = mk_expr EX2_SORT uint 0 lu uint 0 uint 0 uint 0
+  eSortV = mk_expr EX2_SORT uint 0 lv uint 0 uint 0 uint 0
+  eBv0 = mk_expr EX2_BVAR uint 0 uint 0 uint 0 uint 0 uint 0
+  eBv1 = mk_expr EX2_BVAR uint 0 uint 1 uint 0 uint 0 uint 0
+  eBv2 = mk_expr EX2_BVAR uint 0 uint 2 uint 0 uint 0 uint 0
+  eBv3 = mk_expr EX2_BVAR uint 0 uint 3 uint 0 uint 0 uint 0
+  eBv4 = mk_expr EX2_BVAR uint 0 uint 4 uint 0 uint 0 uint 0
+  eRTy = mk_expr EX2_FORALL uint 0 uint 0 eBv0 mk_expr EX2_FORALL uint 0 uint 0 eBv1 eProp uint 0 uint 0
+  eFTy = mk_expr EX2_FORALL uint 0 uint 0 eBv2 eBv1 uint 0
+  eRab = mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 eBv4 eBv1 uint 0 uint 0 eBv0 uint 0 uint 0
+  cEqV = mk_expr EX2_CONST uint 0 get curEqNameId 0 add lpo uint 1 uint 1 uint 0
+  eFa = mk_expr EX2_APP uint 0 eBv3 eBv2 uint 0 uint 0
+  eFb = mk_expr EX2_APP uint 0 eBv3 eBv1 uint 0 uint 0
+  eEqF = mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 cEqV eBv4 uint 0 uint 0 eFa uint 0 uint 0 eFb uint 0 uint 0
+  eHTy = mk_expr EX2_FORALL uint 0 uint 0 eBv3 mk_expr EX2_FORALL uint 0 uint 0 eBv4 mk_expr EX2_FORALL uint 0 uint 0 eRab eEqF uint 0 uint 0 uint 0
+  cQ = mk_expr EX2_CONST uint 0 get curQuotId 0 lpo uint 1 uint 0
+  eQar = mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 cQ eBv4 uint 0 uint 0 eBv3 uint 0 uint 0
+  t1 = mk_expr EX2_FORALL uint 0 uint 0 eQar eBv3 uint 0
+  t2 = mk_expr EX2_FORALL uint 0 uint 0 eHTy t1 uint 0
+  t3 = mk_expr EX2_FORALL uint 0 uint 0 eFTy t2 uint 0
+  t4 = mk_expr EX2_FORALL uint 0 uint 0 eSortV t3 uint 0
+  t5 = mk_expr EX2_FORALL uint 0 uint 0 eRTy t4 uint 0
+  ret mk_expr EX2_FORALL uint 0 uint 0 eSortU t5 uint 0
+end
+
+fn mk_canonical_quot_ind_ty lpo uint to uint
+  if or eq get curHasQuot 0 0 eq get curHasQuotMk 0 0
+    ret ERR_U32
+  end
+  lu = get gLl ulong lpo
+  eProp = mk_expr EX2_SORT uint 0 uint 0 uint 0 uint 0 uint 0
+  eSortU = mk_expr EX2_SORT uint 0 lu uint 0 uint 0 uint 0
+  eBv0 = mk_expr EX2_BVAR uint 0 uint 0 uint 0 uint 0 uint 0
+  eBv1 = mk_expr EX2_BVAR uint 0 uint 1 uint 0 uint 0 uint 0
+  eBv2 = mk_expr EX2_BVAR uint 0 uint 2 uint 0 uint 0 uint 0
+  eBv3 = mk_expr EX2_BVAR uint 0 uint 3 uint 0 uint 0 uint 0
+  eRTy = mk_expr EX2_FORALL uint 0 uint 0 eBv0 mk_expr EX2_FORALL uint 0 uint 0 eBv1 eProp uint 0 uint 0
+  cQ = mk_expr EX2_CONST uint 0 get curQuotId 0 lpo uint 1 uint 0
+  cQMk = mk_expr EX2_CONST uint 0 get curQuotMkId 0 lpo uint 1 uint 0
+  eQ10 = mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 cQ eBv1 uint 0 uint 0 eBv0 uint 0 uint 0
+  eBTy = mk_expr EX2_FORALL uint 0 uint 0 eQ10 eProp uint 0
+  eMkA = mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 cQMk eBv3 uint 0 uint 0 eBv2 uint 0 uint 0 eBv0 uint 0 uint 0
+  eMkTy = mk_expr EX2_FORALL uint 0 uint 0 eBv2 mk_expr EX2_APP uint 0 eBv1 eMkA uint 0 uint 0 uint 0
+  eQ32 = mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 cQ eBv3 uint 0 uint 0 eBv2 uint 0 uint 0
+  eRet = mk_expr EX2_APP uint 0 eBv2 eBv0 uint 0 uint 0
+  t1 = mk_expr EX2_FORALL uint 0 uint 0 eQ32 eRet uint 0
+  t2 = mk_expr EX2_FORALL uint 0 uint 0 eMkTy t1 uint 0
+  t3 = mk_expr EX2_FORALL uint 0 uint 0 eBTy t2 uint 0
+  t4 = mk_expr EX2_FORALL uint 0 uint 0 eRTy t3 uint 0
+  ret mk_expr EX2_FORALL uint 0 uint 0 eSortU t4 uint 0
+end
+
+fn admit_quot di ulong to ulong
+  qk = get gDcFlags di
+  nm = get gDcNm di
+  lpo = get gDcLpOff di
+  lpl = ulong get gDcLpLen di
+  ty = get gDcTy di
+  expTy = ERR_U32
+  if eq qk uint 0
+    if or eq name_is_root_str nm tNmQuot 0 ne lpl 1
+      ret K_ERR_TYPE
+    end
+    lu = get gLl ulong lpo
+    eProp = mk_expr EX2_SORT uint 0 uint 0 uint 0 uint 0 uint 0
+    eSortU = mk_expr EX2_SORT uint 0 lu uint 0 uint 0 uint 0
+    eBv0 = mk_expr EX2_BVAR uint 0 uint 0 uint 0 uint 0 uint 0
+    eBv1 = mk_expr EX2_BVAR uint 0 uint 1 uint 0 uint 0 uint 0
+    eRTy = mk_expr EX2_FORALL uint 0 uint 0 eBv0 mk_expr EX2_FORALL uint 0 uint 0 eBv1 eProp uint 0 uint 0
+    expTy = mk_expr EX2_FORALL uint 0 uint 0 eSortU mk_expr EX2_FORALL uint 0 uint 0 eRTy eSortU uint 0 uint 0
+  else
+    if eq qk uint 1
+      if or eq get curHasQuot 0 0 or eq name_is_two_str nm tNmQuot tNmMk 0 ne lpl 1
+        ret K_ERR_TYPE
+      end
+      lu = get gLl ulong lpo
+      eProp = mk_expr EX2_SORT uint 0 uint 0 uint 0 uint 0 uint 0
+      eSortU = mk_expr EX2_SORT uint 0 lu uint 0 uint 0 uint 0
+      eBv0 = mk_expr EX2_BVAR uint 0 uint 0 uint 0 uint 0 uint 0
+      eBv1 = mk_expr EX2_BVAR uint 0 uint 1 uint 0 uint 0 uint 0
+      eBv2 = mk_expr EX2_BVAR uint 0 uint 2 uint 0 uint 0 uint 0
+      eRTy = mk_expr EX2_FORALL uint 0 uint 0 eBv0 mk_expr EX2_FORALL uint 0 uint 0 eBv1 eProp uint 0 uint 0
+      cQ = mk_expr EX2_CONST uint 0 get curQuotId 0 lpo uint 1 uint 0
+      eQ21 = mk_expr EX2_APP uint 0 mk_expr EX2_APP uint 0 cQ eBv2 uint 0 uint 0 eBv1 uint 0 uint 0
+      expTy = mk_expr EX2_FORALL uint 0 uint 0 eSortU mk_expr EX2_FORALL uint 0 uint 0 eRTy mk_expr EX2_FORALL uint 0 uint 0 eBv1 eQ21 uint 0 uint 0 uint 0
+    else
+      if eq qk uint 2
+        if or eq name_is_two_str nm tNmQuot tNmLift 0 ne lpl 2
+          ret K_ERR_TYPE
+        end
+        expTy = mk_canonical_quot_lift_ty lpo
+      else
+        if eq qk uint 3
+          if or eq name_is_two_str nm tNmQuot tNmInd 0 ne lpl 1
+            ret K_ERR_TYPE
+          end
+          expTy = mk_canonical_quot_ind_ty lpo
+        else
+          ret K_ERR_TYPE
+        end
+      end
+    end
+  end
+  if eq expTy ERR_U32
+    ret K_ERR_TYPE
+  end
+  eqr = dtt_defeq_top ty expTy
+  if eq eqr 2
+    ret get gErr 0
+  end
+  if eq eqr 0
+    ret K_ERR_TYPE
+  end
+  if eq qk uint 0
+    put curQuotId 0 nm
+    put curHasQuot 0 1
+  else
+    if eq qk uint 1
+      put curQuotMkId 0 nm
+      put curHasQuotMk 0 1
+    else
+      if eq qk uint 2
+        put curQuotLiftId 0 nm
+        put curHasQuotLift 0 1
+      else
+        put curQuotIndId 0 nm
+        put curHasQuotInd 0 1
+      end
+    end
+  end
+  ret K_OK
+end
+
+fn admit_ind di ulong to ulong
+  fl = get gDcFlags di
+  if ne and fl uint 5 uint 0
     ret K_ERR_UNSUPPORTED
   end
+  nPar = get gDcAuxA di
+  nIdx = get gDcAuxB di
+  nNest = get gDcAuxC di
+  nCtors = get gDcAuxD di
+  if gt nNest uint 0
+    ret K_ERR_UNSUPPORTED
+  end
+  totB = add ulong nPar ulong nIdx
+  if gt totB 256
+    ret K_ERR_CAPACITY
+  end
+  put gCtxLen 0 0
+  cur = get gDcTy di
+  for b ulong totB bound 256
+    if ne get gExKind ulong cur EX2_FORALL
+      cur = whnf_ex cur 1
+      if eq cur ERR_U32
+        put gCtxLen 0 0
+        ret K_ERR_CAPACITY
+      end
+    end
+    if ne get gExKind ulong cur EX2_FORALL
+      put gCtxLen 0 0
+      ret K_ERR_TYPE
+    end
+    fid = ctx_push get gExB ulong cur uint 0 uint 0
+    if eq fid ERR_U32
+      put gCtxLen 0 0
+      ret K_ERR_CAPACITY
+    end
+    fv = mk_expr EX2_FVAR uint 0 fid uint 0 uint 0 uint 0
+    cur = expr_inst_bvar get gExC ulong cur uint 0 fv
+    if or eq fv ERR_U32 eq cur ERR_U32
+      put gCtxLen 0 0
+      ret K_ERR_CAPACITY
+    end
+  end
+  endW = whnf_ex cur 1
+  put gCtxLen 0 0
+  if eq endW ERR_U32
+    ret K_ERR_CAPACITY
+  end
+  if ne get gExKind ulong endW EX2_SORT
+    ret K_ERR_TYPE
+  end
+  uInd = get gExA ulong endW
+  isProp = lvl_eq uInd uint 0
+  if eq isProp 2
+    ret K_ERR_CAPACITY
+  end
+  ii = get gIndCount 0
+  rc = ensure_ind_cap add ii 1
+  if ne rc K_OK
+    ret rc
+  end
+  put gIndDecl ii uint di
+  put gIndNm ii get gDcNm di
+  put gIndNPar ii nPar
+  put gIndNIdx ii nIdx
+  put gIndNCtors ii nCtors
+  put gIndCtorSeen ii uint 0
+  put gIndU ii uInd
+  put gIndIsProp ii uint isProp
+  put gIndIsRec ii uint 0
+  put gIndAllPropOrIdx ii uint 1
+  put gIndIsSubsing ii uint 0
+  put gIndSupportsK ii uint 0
+  put gIndHasRec ii uint 0
+  put gIndCount 0 add ii 1
+  put gDcMetaKind di DECL_IND
+  put gDcMetaIdx di uint ii
+  ret K_OK
+end
+
+fn check_strict_pos_field fldTy uint indNm uint ii ulong cLpOff uint cLpLen uint to ulong
+  ment = expr_mentions_const fldTy indNm
+  if eq ment 2
+    ret K_ERR_CAPACITY
+  end
+  if eq ment 0
+    put indCtorTmp 1 uint 0
+    ret K_OK
+  end
+  nPar = ulong get gIndNPar ii
+  nIdx = ulong get gIndNIdx ii
+  savedCtx = get gCtxLen 0
+  cur = fldTy
+  kB = ulong 0
+  while eq get gExKind ulong cur EX2_FORALL bound 256
+    dom = get gExB ulong cur
+    dm = expr_mentions_const dom indNm
+    if eq dm 2
+      put gCtxLen 0 savedCtx
+      ret K_ERR_CAPACITY
+    end
+    if eq dm 1
+      put gCtxLen 0 savedCtx
+      ret K_ERR_STRICT_POS
+    end
+    fid = ctx_push dom uint 0 uint 0
+    if eq fid ERR_U32
+      put gCtxLen 0 savedCtx
+      ret K_ERR_CAPACITY
+    end
+    fv = mk_expr EX2_FVAR uint 0 fid uint 0 uint 0 uint 0
+    cur = expr_inst_bvar get gExC ulong cur uint 0 fv
+    if or eq fv ERR_U32 eq cur ERR_U32
+      put gCtxLen 0 savedCtx
+      ret K_ERR_CAPACITY
+    end
+    kB = add kB 1
+  end
+  curW = whnf_ex cur 0
+  if eq curW ERR_U32
+    put gCtxLen 0 savedCtx
+    ret K_ERR_CAPACITY
+  end
+  sn = unwrap_spine_indSp curW
+  if gt sn 512
+    put gCtxLen 0 savedCtx
+    ret K_ERR_CAPACITY
+  end
+  hd = get indCtorTmp 0
+  if ne get gExKind ulong hd EX2_CONST
+    put gCtxLen 0 savedCtx
+    ret K_ERR_STRICT_POS
+  end
+  if eq name_eq get gExA ulong hd indNm 0
+    put gCtxLen 0 savedCtx
+    ret K_ERR_UNSUPPORTED
+  end
+  if or ne sn add nPar nIdx ne get gExC ulong hd cLpLen
+    put gCtxLen 0 savedCtx
+    ret K_ERR_TYPE
+  end
+  hlo = ulong get gExB ulong hd
+  for j ulong ulong cLpLen bound 256
+    lr = lvl_eq get gLl add hlo j get gLl add ulong cLpOff j
+    if eq lr 2
+      put gCtxLen 0 savedCtx
+      ret K_ERR_CAPACITY
+    end
+    if eq lr 0
+      put gCtxLen 0 savedCtx
+      ret K_ERR_TYPE
+    end
+  end
+  for p ulong nPar bound 256
+    eqr = dtt_defeq_in_ctx get indSpArgs p get indParamFv p
+    if eq eqr 2
+      put gCtxLen 0 savedCtx
+      ret get gErr 0
+    end
+    if eq eqr 0
+      put gCtxLen 0 savedCtx
+      ret K_ERR_TYPE
+    end
+  end
+  for x ulong nIdx bound 256
+    im = expr_mentions_const get indSpArgs add nPar x indNm
+    if eq im 2
+      put gCtxLen 0 savedCtx
+      ret K_ERR_CAPACITY
+    end
+    if eq im 1
+      put gCtxLen 0 savedCtx
+      ret K_ERR_UNSUPPORTED
+    end
+  end
+  put gCtxLen 0 savedCtx
+  put indCtorTmp 1 uint add kB 1
+  ret K_OK
+end
+
+fn admit_ctor di ulong to ulong
+  fl = get gDcFlags di
+  if ne and fl uint 1 uint 0
+    ret K_ERR_UNSUPPORTED
+  end
+  indNm = get gDcAuxA di
+  cidx = get gDcAuxB di
+  nPar = ulong get gDcAuxC di
+  nFld = ulong get gDcAuxD di
+  indDi = env_lookup indNm
+  if eq indDi ulong 0xffffffffffffffff
+    ret K_ERR_TYPE
+  end
+  if ne get gDcKind indDi DECL_IND
+    ret K_ERR_TYPE
+  end
+  ii = ulong get gDcMetaIdx indDi
+  if or ne cidx get gIndCtorSeen ii ge cidx get gIndNCtors ii
+    ret K_ERR_TYPE
+  end
+  if or ne nPar ulong get gIndNPar ii ne get gDcLpLen di get gDcLpLen indDi
+    ret K_ERR_TYPE
+  end
+  if or gt nPar 256 gt nFld 256
+    ret K_ERR_CAPACITY
+  end
+  cLpOff = get gDcLpOff di
+  cLpLen = get gDcLpLen di
+  indTyI = expr_inst_levels get gDcTy indDi get gDcLpOff indDi cLpOff cLpLen
+  if eq indTyI ERR_U32
+    ret K_ERR_CAPACITY
+  end
+  indUInst = get gIndU ii
+  if gt cLpLen uint 0
+    for j ulong ulong cLpLen bound 256
+      pl = get gLl add ulong get gDcLpOff indDi j
+      put lvSubSrc j get gLvA ulong pl
+      put lvSubDst j get gLl add ulong cLpOff j
+    end
+    put lvSubLen 0 ulong cLpLen
+    indUInst = lvl_subst_cur indUInst
+    if eq indUInst ERR_U32
+      ret K_ERR_CAPACITY
+    end
+  end
+  put gCtxLen 0 0
+  cCur = get gDcTy di
+  iCur = indTyI
+  for p ulong nPar bound 256
+    if ne get gExKind ulong cCur EX2_FORALL
+      cCur = whnf_ex cCur 1
+    end
+    if ne get gExKind ulong iCur EX2_FORALL
+      iCur = whnf_ex iCur 1
+    end
+    if or eq cCur ERR_U32 eq iCur ERR_U32
+      put gCtxLen 0 0
+      ret K_ERR_CAPACITY
+    end
+    if or ne get gExKind ulong cCur EX2_FORALL ne get gExKind ulong iCur EX2_FORALL
+      put gCtxLen 0 0
+      ret K_ERR_TYPE
+    end
+    eqr = dtt_defeq_in_ctx get gExB ulong cCur get gExB ulong iCur
+    if eq eqr 2
+      put gCtxLen 0 0
+      ret get gErr 0
+    end
+    if eq eqr 0
+      put gCtxLen 0 0
+      ret K_ERR_TYPE
+    end
+    fid = ctx_push get gExB ulong cCur uint 0 uint 0
+    if eq fid ERR_U32
+      put gCtxLen 0 0
+      ret K_ERR_CAPACITY
+    end
+    fv = mk_expr EX2_FVAR uint 0 fid uint 0 uint 0 uint 0
+    put indParamFv p fv
+    cCur = expr_inst_bvar get gExC ulong cCur uint 0 fv
+    iCur = expr_inst_bvar get gExC ulong iCur uint 0 fv
+    if or eq fv ERR_U32 or eq cCur ERR_U32 eq iCur ERR_U32
+      put gCtxLen 0 0
+      ret K_ERR_CAPACITY
+    end
+  end
+  ctorIsRec = uint 0
+  for f ulong nFld bound 256
+    if ne get gExKind ulong cCur EX2_FORALL
+      cCur = whnf_ex cCur 1
+      if eq cCur ERR_U32
+        put gCtxLen 0 0
+        ret K_ERR_CAPACITY
+      end
+    end
+    if ne get gExKind ulong cCur EX2_FORALL
+      put gCtxLen 0 0
+      ret K_ERR_TYPE
+    end
+    fDom = get gExB ulong cCur
+    fs = dtt_infer_in_ctx fDom
+    if eq fs ERR_U32
+      put gCtxLen 0 0
+      ret get gErr 0
+    end
+    fsW = whnf_ex fs 1
+    if eq fsW ERR_U32
+      put gCtxLen 0 0
+      ret K_ERR_CAPACITY
+    end
+    if ne get gExKind ulong fsW EX2_SORT
+      put gCtxLen 0 0
+      ret K_ERR_TYPE
+    end
+    uFld = get gExA ulong fsW
+    if eq get gIndIsProp ii uint 0
+      okU = lvl_leq uFld indUInst
+      if eq okU 2
+        put gCtxLen 0 0
+        ret K_ERR_CAPACITY
+      end
+      if eq okU 0
+        put gCtxLen 0 0
+        ret K_ERR_TYPE
+      end
+    end
+    fIp = lvl_eq uFld uint 0
+    if eq fIp 2
+      put gCtxLen 0 0
+      ret K_ERR_CAPACITY
+    end
+    put indFldIsProp f uint fIp
+    prc = check_strict_pos_field fDom indNm ii cLpOff cLpLen
+    if ne prc K_OK
+      put gCtxLen 0 0
+      ret prc
+    end
+    rk = get indCtorTmp 1
+    put indFldRecK f rk
+    if gt rk uint 0
+      ctorIsRec = uint 1
+    end
+    fid = ctx_push fDom uint 0 uint 0
+    if eq fid ERR_U32
+      put gCtxLen 0 0
+      ret K_ERR_CAPACITY
+    end
+    fv = mk_expr EX2_FVAR uint 0 fid uint 0 uint 0 uint 0
+    put indFldFv f fid
+    cCur = expr_inst_bvar get gExC ulong cCur uint 0 fv
+    if or eq fv ERR_U32 eq cCur ERR_U32
+      put gCtxLen 0 0
+      ret K_ERR_CAPACITY
+    end
+  end
+  retW = whnf_ex cCur 0
+  if eq retW ERR_U32
+    put gCtxLen 0 0
+    ret K_ERR_CAPACITY
+  end
+  sn = unwrap_spine_indSp retW
+  nIdx = ulong get gIndNIdx ii
+  if ne sn add nPar nIdx
+    put gCtxLen 0 0
+    ret K_ERR_TYPE
+  end
+  rhd = get indCtorTmp 0
+  if ne get gExKind ulong rhd EX2_CONST
+    put gCtxLen 0 0
+    ret K_ERR_TYPE
+  end
+  if or eq name_eq get gExA ulong rhd indNm 0 ne get gExC ulong rhd cLpLen
+    put gCtxLen 0 0
+    ret K_ERR_TYPE
+  end
+  rlo = ulong get gExB ulong rhd
+  for j ulong ulong cLpLen bound 256
+    lr = lvl_eq get gLl add rlo j get gLl add ulong cLpOff j
+    if eq lr 2
+      put gCtxLen 0 0
+      ret K_ERR_CAPACITY
+    end
+    if eq lr 0
+      put gCtxLen 0 0
+      ret K_ERR_TYPE
+    end
+  end
+  for p ulong nPar bound 256
+    if ne get gExKind ulong get indSpArgs p EX2_FVAR
+      put gCtxLen 0 0
+      ret K_ERR_TYPE
+    end
+    if ne get gExA ulong get indSpArgs p get gExA ulong get indParamFv p
+      put gCtxLen 0 0
+      ret K_ERR_TYPE
+    end
+  end
+  if and eq get gIndIsProp ii uint 1 eq cidx uint 0
+    for f ulong nFld bound 256
+      if eq get indFldIsProp f uint 0
+        inIdx = ulong 0
+        fid = get indFldFv f
+        for x ulong nIdx bound 256
+          if eq expr_mentions_fvar get indSpArgs add nPar x fid 1
+            inIdx = 1
+            break
+          end
+        end
+        if eq inIdx 0
+          put gIndAllPropOrIdx ii uint 0
+        end
+      end
+    end
+  end
+  put gCtxLen 0 0
+  ci = get gCtorCount 0
+  rc = ensure_ctor_cap add ci 1
+  if ne rc K_OK
+    ret rc
+  end
+  foff = get gFldRecKLen 0
+  rc = ensure_fld_rec_cap add foff nFld
+  if ne rc K_OK
+    ret rc
+  end
+  for f ulong nFld bound 256
+    put gFldRecK add foff f get indFldRecK f
+  end
+  put gFldRecKLen 0 add foff nFld
+  put gCtorDecl ci uint di
+  put gCtorInd ci uint ii
+  put gCtorCidx ci cidx
+  put gCtorNFld ci uint nFld
+  put gCtorIsRec ci ctorIsRec
+  put gCtorFldOff ci uint foff
+  put gCtorCount 0 add ci 1
+  put gIndCtorSeen ii add cidx uint 1
+  if ne ctorIsRec uint 0
+    put gIndIsRec ii uint 1
+  end
+  put gDcMetaKind di DECL_CTOR
+  put gDcMetaIdx di uint ci
+  ret K_OK
+end
+
+fn derive_minor_ty ii ulong ci ulong indLvo uint indLpl uint motiveFv uint to uint
+  cdi = ulong get gCtorDecl ci
+  nPar = ulong get gIndNPar ii
+  nIdx = ulong get gIndNIdx ii
+  nFld = ulong get gCtorNFld ci
+  cty = expr_inst_levels get gDcTy cdi get gDcLpOff cdi indLvo indLpl
+  if eq cty ERR_U32
+    ret ERR_U32
+  end
+  for p ulong nPar bound 256
+    if ne get gExKind ulong cty EX2_FORALL
+      cty = whnf_ex cty 1
+      if eq cty ERR_U32
+        ret ERR_U32
+      end
+    end
+    cty = expr_inst_bvar get gExC ulong cty uint 0 get indParamFv p
+    if eq cty ERR_U32
+      ret ERR_U32
+    end
+  end
+  for f ulong nFld bound 256
+    if ne get gExKind ulong cty EX2_FORALL
+      cty = whnf_ex cty 1
+      if eq cty ERR_U32
+        ret ERR_U32
+      end
+    end
+    dom = get gExB ulong cty
+    put indFldDom f dom
+    fid = ctx_push dom uint 0 uint 0
+    if eq fid ERR_U32
+      ret ERR_U32
+    end
+    fv = mk_expr EX2_FVAR uint 0 fid uint 0 uint 0 uint 0
+    put indFldFv f fv
+    cty = expr_inst_bvar get gExC ulong cty uint 0 fv
+    if or eq fv ERR_U32 eq cty ERR_U32
+      ret ERR_U32
+    end
+  end
+  retW = whnf_ex cty 0
+  if eq retW ERR_U32
+    ret ERR_U32
+  end
+  sn = unwrap_spine_indSp retW
+  if ne sn add nPar nIdx
+    ret ERR_U32
+  end
+  cApp = mk_expr EX2_CONST uint 0 get gDcNm cdi indLvo indLpl uint 0
+  if eq cApp ERR_U32
+    ret ERR_U32
+  end
+  for p ulong nPar bound 256
+    cApp = mk_expr EX2_APP uint 0 cApp get indParamFv p uint 0 uint 0
+    if eq cApp ERR_U32
+      ret ERR_U32
+    end
+  end
+  for f ulong nFld bound 256
+    cApp = mk_expr EX2_APP uint 0 cApp get indFldFv f uint 0 uint 0
+    if eq cApp ERR_U32
+      ret ERR_U32
+    end
+  end
+  mBody = motiveFv
+  for x ulong nIdx bound 256
+    mBody = mk_expr EX2_APP uint 0 mBody get indSpArgs add nPar x uint 0 uint 0
+    if eq mBody ERR_U32
+      ret ERR_U32
+    end
+  end
+  mBody = mk_expr EX2_APP uint 0 mBody cApp uint 0 uint 0
+  if eq mBody ERR_U32
+    ret ERR_U32
+  end
+  foff = ulong get gCtorFldOff ci
+  f2 = nFld
+  while gt f2 0 bound 256
+    f2 = sub f2 1
+    rk = ulong get gFldRecK add foff f2
+    if gt rk 0
+      kB = sub rk 1
+      fdom = get indFldDom f2
+      for b ulong kB bound 256
+        if ne get gExKind ulong fdom EX2_FORALL
+          fdom = whnf_ex fdom 1
+          if eq fdom ERR_U32
+            ret ERR_U32
+          end
+        end
+        ld = get gExB ulong fdom
+        put indLocDom b ld
+        lfid = ctx_push ld uint 0 uint 0
+        if eq lfid ERR_U32
+          ret ERR_U32
+        end
+        lfv = mk_expr EX2_FVAR uint 0 lfid uint 0 uint 0 uint 0
+        put indLocFv b lfv
+        fdom = expr_inst_bvar get gExC ulong fdom uint 0 lfv
+        if or eq lfv ERR_U32 eq fdom ERR_U32
+          ret ERR_U32
+        end
+      end
+      fdW = whnf_ex fdom 0
+      if eq fdW ERR_U32
+        ret ERR_U32
+      end
+      sn2 = unwrap_spine_indSp fdW
+      if ne sn2 add nPar nIdx
+        ret ERR_U32
+      end
+      ihRet = motiveFv
+      for x2 ulong nIdx bound 256
+        ihRet = mk_expr EX2_APP uint 0 ihRet get indSpArgs add nPar x2 uint 0 uint 0
+        if eq ihRet ERR_U32
+          ret ERR_U32
+        end
+      end
+      fApp = get indFldFv f2
+      for b2 ulong kB bound 256
+        fApp = mk_expr EX2_APP uint 0 fApp get indLocFv b2 uint 0 uint 0
+        if eq fApp ERR_U32
+          ret ERR_U32
+        end
+      end
+      ihTy = mk_expr EX2_APP uint 0 ihRet fApp uint 0 uint 0
+      if eq ihTy ERR_U32
+        ret ERR_U32
+      end
+      b3 = kB
+      while gt b3 0 bound 256
+        b3 = sub b3 1
+        lfid = get gExA ulong get indLocFv b3
+        ihAbs = expr_abstract ihTy lfid uint 0
+        ctx_pop
+        if eq ihAbs ERR_U32
+          ret ERR_U32
+        end
+        ihTy = mk_expr EX2_FORALL uint 0 uint 0 get indLocDom b3 ihAbs uint 0
+        if eq ihTy ERR_U32
+          ret ERR_U32
+        end
+      end
+      shBody = expr_abstract mBody uint 0x7fffffff uint 0
+      if eq shBody ERR_U32
+        ret ERR_U32
+      end
+      mBody = mk_expr EX2_FORALL uint 0 uint 0 ihTy shBody uint 0
+      if eq mBody ERR_U32
+        ret ERR_U32
+      end
+    end
+  end
+  f3 = nFld
+  while gt f3 0 bound 256
+    f3 = sub f3 1
+    ffid = get gExA ulong get indFldFv f3
+    mAbs = expr_abstract mBody ffid uint 0
+    ctx_pop
+    if eq mAbs ERR_U32
+      ret ERR_U32
+    end
+    mBody = mk_expr EX2_FORALL uint 0 uint 0 get indFldDom f3 mAbs uint 0
+    if eq mBody ERR_U32
+      ret ERR_U32
+    end
+  end
+  ret mBody
+end
+
+fn derive_rec_ty ii ulong indLvo uint indLpl uint elimU uint to uint
+  indDi = ulong get gIndDecl ii
+  indNm = get gIndNm ii
+  nPar = ulong get gIndNPar ii
+  nIdx = ulong get gIndNIdx ii
+  nCtors = ulong get gIndNCtors ii
+  if or gt nPar 256 or gt nIdx 256 gt nCtors 256
+    put gErr 0 K_ERR_CAPACITY
+    ret ERR_U32
+  end
+  indC = mk_expr EX2_CONST uint 0 indNm indLvo indLpl uint 0
+  indCur = expr_inst_levels get gDcTy indDi get gDcLpOff indDi indLvo indLpl
+  if or eq indC ERR_U32 eq indCur ERR_U32
+    ret ERR_U32
+  end
+  put gCtxLen 0 0
+  for p ulong nPar bound 256
+    if ne get gExKind ulong indCur EX2_FORALL
+      indCur = whnf_ex indCur 1
+      if eq indCur ERR_U32
+        put gCtxLen 0 0
+        ret ERR_U32
+      end
+    end
+    dom = get gExB ulong indCur
+    put indParamDom p dom
+    fid = ctx_push dom uint 0 uint 0
+    if eq fid ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+    fv = mk_expr EX2_FVAR uint 0 fid uint 0 uint 0 uint 0
+    put indParamFv p fv
+    indCur = expr_inst_bvar get gExC ulong indCur uint 0 fv
+    if or eq fv ERR_U32 eq indCur ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+  end
+  indAfterP = indCur
+  curI = indAfterP
+  for x ulong nIdx bound 256
+    if ne get gExKind ulong curI EX2_FORALL
+      curI = whnf_ex curI 1
+      if eq curI ERR_U32
+        put gCtxLen 0 0
+        ret ERR_U32
+      end
+    end
+    dom = get gExB ulong curI
+    put indIdxDom x dom
+    fid = ctx_push dom uint 0 uint 0
+    if eq fid ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+    fv = mk_expr EX2_FVAR uint 0 fid uint 0 uint 0 uint 0
+    put indIdxFv x fv
+    curI = expr_inst_bvar get gExC ulong curI uint 0 fv
+    if or eq fv ERR_U32 eq curI ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+  end
+  indApp = indC
+  for p ulong nPar bound 256
+    indApp = mk_expr EX2_APP uint 0 indApp get indParamFv p uint 0 uint 0
+    if eq indApp ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+  end
+  for x ulong nIdx bound 256
+    indApp = mk_expr EX2_APP uint 0 indApp get indIdxFv x uint 0 uint 0
+    if eq indApp ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+  end
+  eElimSort = mk_expr EX2_SORT uint 0 elimU uint 0 uint 0 uint 0
+  motTy = mk_expr EX2_FORALL uint 0 uint 0 indApp eElimSort uint 0
+  if or eq eElimSort ERR_U32 eq motTy ERR_U32
+    put gCtxLen 0 0
+    ret ERR_U32
+  end
+  xi = nIdx
+  while gt xi 0 bound 256
+    xi = sub xi 1
+    ifid = get gExA ulong get indIdxFv xi
+    mAbs = expr_abstract motTy ifid uint 0
+    ctx_pop
+    if eq mAbs ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+    motTy = mk_expr EX2_FORALL uint 0 uint 0 get indIdxDom xi mAbs uint 0
+    if eq motTy ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+  end
+  motFid = ctx_push motTy uint 0 uint 0
+  if eq motFid ERR_U32
+    put gCtxLen 0 0
+    ret ERR_U32
+  end
+  motFv = mk_expr EX2_FVAR uint 0 motFid uint 0 uint 0 uint 0
+  if eq motFv ERR_U32
+    put gCtxLen 0 0
+    ret ERR_U32
+  end
+  for c ulong nCtors bound 256
+    ci = find_ind_ctor ii uint c
+    if eq ci ulong 0xffffffffffffffff
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+    mty = derive_minor_ty ii ci indLvo indLpl motFv
+    if eq mty ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+    put indMinTy c mty
+    mfid = ctx_push mty uint 0 uint 0
+    if eq mfid ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+    put indMinFv c mfid
+  end
+  curM = indAfterP
+  for x2 ulong nIdx bound 256
+    if ne get gExKind ulong curM EX2_FORALL
+      curM = whnf_ex curM 1
+      if eq curM ERR_U32
+        put gCtxLen 0 0
+        ret ERR_U32
+      end
+    end
+    dom = get gExB ulong curM
+    put indIdxDom x2 dom
+    fid = ctx_push dom uint 0 uint 0
+    if eq fid ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+    fv = mk_expr EX2_FVAR uint 0 fid uint 0 uint 0 uint 0
+    put indIdxFv x2 fv
+    curM = expr_inst_bvar get gExC ulong curM uint 0 fv
+    if or eq fv ERR_U32 eq curM ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+  end
+  majTy = indC
+  for p2 ulong nPar bound 256
+    majTy = mk_expr EX2_APP uint 0 majTy get indParamFv p2 uint 0 uint 0
+    if eq majTy ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+  end
+  for x3 ulong nIdx bound 256
+    majTy = mk_expr EX2_APP uint 0 majTy get indIdxFv x3 uint 0 uint 0
+    if eq majTy ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+  end
+  majFid = ctx_push majTy uint 0 uint 0
+  if eq majFid ERR_U32
+    put gCtxLen 0 0
+    ret ERR_U32
+  end
+  majFv = mk_expr EX2_FVAR uint 0 majFid uint 0 uint 0 uint 0
+  res = motFv
+  for x4 ulong nIdx bound 256
+    res = mk_expr EX2_APP uint 0 res get indIdxFv x4 uint 0 uint 0
+    if eq res ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+  end
+  res = mk_expr EX2_APP uint 0 res majFv uint 0 uint 0
+  if or eq majFv ERR_U32 eq res ERR_U32
+    put gCtxLen 0 0
+    ret ERR_U32
+  end
+  resAbs = expr_abstract res majFid uint 0
+  ctx_pop
+  if eq resAbs ERR_U32
+    put gCtxLen 0 0
+    ret ERR_U32
+  end
+  res = mk_expr EX2_FORALL uint 0 uint 0 majTy resAbs uint 0
+  if eq res ERR_U32
+    put gCtxLen 0 0
+    ret ERR_U32
+  end
+  xi = nIdx
+  while gt xi 0 bound 256
+    xi = sub xi 1
+    ifid = get gExA ulong get indIdxFv xi
+    rAbs = expr_abstract res ifid uint 0
+    ctx_pop
+    if eq rAbs ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+    res = mk_expr EX2_FORALL uint 0 uint 0 get indIdxDom xi rAbs uint 0
+    if eq res ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+  end
+  ci2 = nCtors
+  while gt ci2 0 bound 256
+    ci2 = sub ci2 1
+    mfid = get indMinFv ci2
+    rAbs = expr_abstract res mfid uint 0
+    ctx_pop
+    if eq rAbs ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+    res = mk_expr EX2_FORALL uint 0 uint 0 get indMinTy ci2 rAbs uint 0
+    if eq res ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+  end
+  rAbs = expr_abstract res motFid uint 0
+  ctx_pop
+  if eq rAbs ERR_U32
+    put gCtxLen 0 0
+    ret ERR_U32
+  end
+  res = mk_expr EX2_FORALL uint 0 uint 0 motTy rAbs uint 0
+  if eq res ERR_U32
+    put gCtxLen 0 0
+    ret ERR_U32
+  end
+  pi2 = nPar
+  while gt pi2 0 bound 256
+    pi2 = sub pi2 1
+    pfid = get gExA ulong get indParamFv pi2
+    rAbs = expr_abstract res pfid uint 0
+    ctx_pop
+    if eq rAbs ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+    res = mk_expr EX2_FORALL uint 0 uint 0 get indParamDom pi2 rAbs uint 0
+    if eq res ERR_U32
+      put gCtxLen 0 0
+      ret ERR_U32
+    end
+  end
+  put gCtxLen 0 0
+  ret res
+end
+
+fn admit_rec di ulong to ulong
+  fl = get gDcFlags di
+  if ne and fl uint 1 uint 0
+    ret K_ERR_UNSUPPORTED
+  end
+  recK = and shr fl 1 uint 1
+  recNm = get gDcNm di
+  indNm = get gNmPar ulong recNm
+  indDi = env_lookup indNm
+  if eq indDi ulong 0xffffffffffffffff
+    ret K_ERR_TYPE
+  end
+  if ne get gDcKind indDi DECL_IND
+    ret K_ERR_TYPE
+  end
+  ii = ulong get gDcMetaIdx indDi
+  if ne get gIndHasRec ii uint 0
+    ret K_ERR_TYPE
+  end
+  nCtors = get gIndNCtors ii
+  if ne get gIndCtorSeen ii nCtors
+    ret K_ERR_TYPE
+  end
+  nPar = get gIndNPar ii
+  nIdx = get gIndNIdx ii
+  if ne get gDcAuxC di uint 1
+    ret K_ERR_UNSUPPORTED
+  end
+  if or ne get gDcAuxA di nPar or ne get gDcAuxB di nIdx ne get gDcAuxD di nCtors
+    ret K_ERR_TYPE
+  end
+  isProp = get gIndIsProp ii
+  isSub = uint 0
+  if eq isProp uint 1
+    if eq nCtors uint 0
+      isSub = uint 1
+    else
+      if and eq nCtors uint 1 eq get gIndAllPropOrIdx ii uint 1
+        isSub = uint 1
+      end
+    end
+  end
+  supK = uint 0
+  if and eq isProp uint 1 eq nCtors uint 1
+    ci0 = find_ind_ctor ii uint 0
+    if ne ci0 ulong 0xffffffffffffffff
+      if eq get gCtorNFld ci0 uint 0
+        supK = uint 1
+      end
+    end
+  end
+  put gIndIsSubsing ii isSub
+  put gIndSupportsK ii supK
+  canLarge = ulong 0
+  if or eq isProp uint 0 eq isSub uint 1
+    canLarge = 1
+  end
+  recLpl = get gDcLpLen di
+  indLpl = get gDcLpLen indDi
+  recLpo = get gDcLpOff di
+  elimU = uint 0
+  lpShift = uint 0
+  if eq canLarge 0
+    if ne recLpl indLpl
+      ret K_ERR_LARGE_ELIM
+    end
+  else
+    if eq recLpl add indLpl uint 1
+      elimU = get gLl ulong recLpo
+      lpShift = uint 1
+    else
+      if ne recLpl indLpl
+        ret K_ERR_TYPE
+      end
+    end
+  end
+  if and ne recK uint 0 eq supK uint 0
+    ret K_ERR_TYPE
+  end
+  derivedTy = derive_rec_ty ii add recLpo lpShift indLpl elimU
+  if eq derivedTy ERR_U32
+    if ne get gErr 0 K_OK
+      ret get gErr 0
+    end
+    ret K_ERR_TYPE
+  end
+  eqr = dtt_defeq_top get gDcTy di derivedTy
+  if eq eqr 2
+    ret get gErr 0
+  end
+  if eq eqr 0
+    ret K_ERR_DEFEQ
+  end
+  ri = get gRecCount 0
+  rc = ensure_rec_cap add ri 1
+  if ne rc K_OK
+    ret rc
+  end
+  put gRecDecl ri uint di
+  put gRecInd ri uint ii
+  put gRecK ri recK
+  put gRecHasElimU ri lpShift
+  put gRecNPar ri nPar
+  put gRecNIdx ri nIdx
+  put gRecNMin ri nCtors
+  put gRecCount 0 add ri 1
+  put gIndHasRec ii uint 1
+  put gDcMetaKind di DECL_REC
+  put gDcMetaIdx di uint ri
+  ret K_OK
+end
+
+fn register_known_prim_name nm uint to void
+  if eq name_is_root_str nm tNmNat 1
+    put curNatNameId 0 nm
+    put curHasNat 0 1
+  end
+  if eq name_is_two_str nm tNmNat tNmZero 1
+    put curNatZeroId 0 nm
+    put curHasNatZero 0 1
+  end
+  if eq name_is_two_str nm tNmNat tNmSucc 1
+    put curNatSuccId 0 nm
+    put curHasNatSucc 0 1
+  end
+  if eq name_is_root_str nm tNmString 1
+    put curStrNameId 0 nm
+    put curHasStr 0 1
+  end
+  if eq name_is_root_str nm tNmEq 1
+    put curEqNameId 0 nm
+    put curHasEq 0 1
+  end
+  if eq name_is_root_str nm tNmIff 1
+    put curIffNameId 0 nm
+    put curHasIff 0 1
+  end
+  if eq name_is_root_str nm tNmNonempty 1
+    put curNonemptyId 0 nm
+    put curHasNonempty 0 1
+  end
+  if eq name_is_root_str nm tNmBool 1
+    put curBoolNameId 0 nm
+    put curHasBool 0 1
+  end
+  if eq name_is_two_str nm tNmBool tNmTrue 1
+    put curBoolTrueId 0 nm
+    put curHasBoolTrue 0 1
+  end
+  if eq name_is_two_str nm tNmBool tNmFalse 1
+    put curBoolFalseId 0 nm
+    put curHasBoolFalse 0 1
+  end
+end
+
+fn admit_one_decl di ulong to ulong
+  k = get gDcKind di
   nm = get gDcNm di
   brc = check_banned_name nm
   if ne brc K_OK
@@ -4786,6 +7734,11 @@ fn admit_one_decl di ulong to ulong
   end
   if ne env_lookup nm ulong 0xffffffffffffffff
     ret K_ERR_TYPE
+  end
+  if ne k DECL_QUOT
+    if ne and get gDcFlags di uint 1 uint 0
+      ret K_ERR_UNSUPPORTED
+    end
   end
   lpo = ulong get gDcLpOff di
   lpl = ulong get gDcLpLen di
@@ -4825,47 +7778,61 @@ fn admit_one_decl di ulong to ulong
     ret K_ERR_TYPE
   end
   tyU = get gExA ulong tySortW
+  put gDcMetaKind di uint 0
+  put gDcMetaIdx di uint 0
   if eq k DECL_AXIOM
-    if eq name_is_root_str nm tNmPropext 0
-      ret K_ERR_UNDECL_AX
-    end
-    if eq and get hAxMask 0 M1B_AX_MASK 0
-      ret K_ERR_UNDECL_AX
-    end
-    if ne lpl 0
-      ret K_ERR_UNDECL_AX
-    end
-    pxTy = mk_canonical_propext_ty
-    if eq pxTy ERR_U32
-      ret K_ERR_CAPACITY
-    end
-    eqr = dtt_defeq_top ty pxTy
-    if eq eqr 2
-      ret get gErr 0
-    end
-    if eq eqr 0
-      ret K_ERR_UNDECL_AX
+    rc = admit_axiom di
+    if ne rc K_OK
+      ret rc
     end
   else
-    if eq k DECL_THEOREM
-      iz = lvl_eq tyU uint 0
-      if eq iz 2
-        ret K_ERR_CAPACITY
+    if eq k DECL_QUOT
+      rc = admit_quot di
+      if ne rc K_OK
+        ret rc
       end
-      if eq iz 0
-        ret K_ERR_TYPE
+    else
+      if eq k DECL_IND
+        rc = admit_ind di
+        if ne rc K_OK
+          ret rc
+        end
+      else
+        if eq k DECL_CTOR
+          rc = admit_ctor di
+          if ne rc K_OK
+            ret rc
+          end
+        else
+          if eq k DECL_REC
+            rc = admit_rec di
+            if ne rc K_OK
+              ret rc
+            end
+          else
+            if eq k DECL_THEOREM
+              iz = lvl_eq tyU uint 0
+              if eq iz 2
+                ret K_ERR_CAPACITY
+              end
+              if eq iz 0
+                ret K_ERR_TYPE
+              end
+            end
+            valTy = dtt_infer_top get gDcVal di
+            if eq valTy ERR_U32
+              ret get gErr 0
+            end
+            eqr = dtt_defeq_top valTy ty
+            if eq eqr 2
+              ret get gErr 0
+            end
+            if eq eqr 0
+              ret K_ERR_DEFEQ
+            end
+          end
+        end
       end
-    end
-    valTy = dtt_infer_top get gDcVal di
-    if eq valTy ERR_U32
-      ret get gErr 0
-    end
-    eqr = dtt_defeq_top valTy ty
-    if eq eqr 2
-      ret get gErr 0
-    end
-    if eq eqr 0
-      ret K_ERR_DEFEQ
     end
   end
   ec = get gEnvCount 0
@@ -4875,16 +7842,34 @@ fn admit_one_decl di ulong to ulong
   end
   put gEnvDecl ec uint di
   put gEnvCount 0 add ec 1
-  if eq name_is_root_str nm tNmNat 1
-    put curNatNameId 0 nm
-    put curHasNat 0 1
-  end
+  register_known_prim_name nm
   ret K_OK
 end
 
 fn verify_slab_decls to ulong
+  rc = bn_reset
+  if ne rc K_OK
+    ret rc
+  end
   put gEnvCount 0 0
+  put gIndCount 0 0
+  put gCtorCount 0 0
+  put gFldRecKLen 0 0
+  put gRecCount 0 0
   put curHasNat 0 0
+  put curHasNatZero 0 0
+  put curHasNatSucc 0 0
+  put curHasStr 0 0
+  put curHasEq 0 0
+  put curHasIff 0 0
+  put curHasNonempty 0 0
+  put curHasBool 0 0
+  put curHasBoolTrue 0 0
+  put curHasBoolFalse 0 0
+  put curHasQuot 0 0
+  put curHasQuotMk 0 0
+  put curHasQuotLift 0 0
+  put curHasQuotInd 0 0
   put gCtxEpoch 0 add get gCtxEpoch 0 1
   for i ulong DEFEQ_CACHE_SZ
     put dcEpoch i 0
@@ -5556,11 +8541,228 @@ fn run_neg_kind kind ulong to ulong
     rc = encode_slab_to_raw
     ret verify_gRaw_full
   end
-  note kind == 12: --neg-unsupported-ind (rc=85)
-  rc = reset_slab PROFILE_LEAN4_CIC ulong 0 ulong 0
+  if eq kind 12
+    note --neg-unsupported-ind (numNested > 0 -> rc=85)
+    rc = reset_slab PROFILE_LEAN4_CIC ulong 2 ulong 0
+    nmI = add_name_str uint 0 tStrInd
+    eProp = add_expr EX2_SORT uint 0 uint 0 uint 0 uint 0 uint 0
+    d0 = add_decl DECL_IND nmI uint 0 uint 0 eProp uint 0
+    put gDcAuxC ulong d0 uint 1
+    rc = encode_slab_to_raw
+    ret verify_gRaw_full
+  end
+  ret run_neg_m1c kind
+end
+
+fn run_neg_m1c_a kind ulong to ulong
+  if eq kind 13
+    note --neg-non-strict-pos: Bad : Prop | mk : (Bad -> Prop) -> Bad (rc=78)
+    rc = reset_slab PROFILE_LEAN4_CIC ulong 2 ulong 0
+    nmBad = add_name_str uint 0 tStrInd
+    nmMk = add_name_str nmBad tNmMk
+    nmX = add_name_str uint 0 tStrX
+    eProp = add_expr EX2_SORT uint 0 uint 0 uint 0 uint 0 uint 0
+    cBad = add_expr EX2_CONST uint 0 nmBad uint 0 uint 0 uint 0
+    eNeg = add_expr EX2_FORALL uint 0 nmX cBad eProp uint 0
+    eMkTy = add_expr EX2_FORALL uint 0 nmX eNeg cBad uint 0
+    d0 = add_decl DECL_IND nmBad uint 0 uint 0 eProp uint 0
+    put gDcAuxD ulong d0 uint 1
+    d1 = add_decl DECL_CTOR nmMk uint 0 uint 0 eMkTy uint 0
+    put gDcAuxA ulong d1 nmBad
+    put gDcAuxB ulong d1 uint 0
+    put gDcAuxC ulong d1 uint 0
+    put gDcAuxD ulong d1 uint 1
+    rc = encode_slab_to_raw
+    ret verify_gRaw_full
+  end
+  if eq kind 14
+    note --neg-large-elim: MyOr (A B : Prop) : Prop with rec.{u} -> Sort u (rc=79)
+    rc = reset_slab PROFILE_LEAN4_CIC ulong 3 ulong 0
+    nmU = add_name_str uint 0 tStrU
+    nmA = add_name_str uint 0 tStrA
+    nmB = add_name_str uint 0 tStrB
+    nmH = add_name_str uint 0 tStrH
+    nmI = add_name_str uint 0 tStrInd
+    nmInl = add_name_str nmI tNmInl
+    nmInr = add_name_str nmI tNmInr
+    nmRec = add_name_str nmI tNmRec
+    lvU = add_lvl LVL_PARAM nmU uint 0
+    llU = add_ll lvU
+    eProp = add_expr EX2_SORT uint 0 uint 0 uint 0 uint 0 uint 0
+    eBv0 = add_expr EX2_BVAR uint 0 uint 0 uint 0 uint 0 uint 0
+    eBv1 = add_expr EX2_BVAR uint 0 uint 1 uint 0 uint 0 uint 0
+    eBv2 = add_expr EX2_BVAR uint 0 uint 2 uint 0 uint 0 uint 0
+    cI = add_expr EX2_CONST uint 0 nmI uint 0 uint 0 uint 0
+    eIndTy = add_expr EX2_FORALL uint 0 nmA eProp add_expr EX2_FORALL uint 0 nmB eProp eProp uint 0 uint 0
+    eIab = add_expr EX2_APP uint 0 add_expr EX2_APP uint 0 cI eBv2 uint 0 uint 0 eBv1 uint 0 uint 0
+    eInlTy = add_expr EX2_FORALL uint 0 nmA eProp add_expr EX2_FORALL uint 0 nmB eProp add_expr EX2_FORALL uint 0 nmH eBv1 eIab uint 0 uint 0 uint 0
+    eInrTy = add_expr EX2_FORALL uint 0 nmA eProp add_expr EX2_FORALL uint 0 nmB eProp add_expr EX2_FORALL uint 0 nmH eBv0 eIab uint 0 uint 0 uint 0
+    d0 = add_decl DECL_IND nmI uint 0 uint 0 eIndTy uint 0
+    put gDcAuxA ulong d0 uint 2
+    put gDcAuxD ulong d0 uint 2
+    d1 = add_decl DECL_CTOR nmInl uint 0 uint 0 eInlTy uint 0
+    put gDcAuxA ulong d1 nmI
+    put gDcAuxB ulong d1 uint 0
+    put gDcAuxC ulong d1 uint 2
+    put gDcAuxD ulong d1 uint 1
+    d2 = add_decl DECL_CTOR nmInr uint 0 uint 0 eInrTy uint 0
+    put gDcAuxA ulong d2 nmI
+    put gDcAuxB ulong d2 uint 1
+    put gDcAuxC ulong d2 uint 2
+    put gDcAuxD ulong d2 uint 1
+    d3 = add_decl DECL_REC nmRec llU uint 1 eProp uint 0
+    put gDcAuxA ulong d3 uint 2
+    put gDcAuxB ulong d3 uint 0
+    put gDcAuxC ulong d3 uint 1
+    put gDcAuxD ulong d3 uint 2
+    rc = encode_slab_to_raw
+    ret verify_gRaw_full
+  end
+  if eq kind 15
+    note --neg-forged-rec: MyUnit : Type | mk : MyUnit, forged rec type (rc=76)
+    rc = reset_slab PROFILE_LEAN4_CIC ulong 3 ulong 0
+    nmU = add_name_str uint 0 tStrU
+    nmP = add_name_str uint 0 tStrP
+    nmI = add_name_str uint 0 tStrInd
+    nmMk = add_name_str nmI tNmMk
+    nmRec = add_name_str nmI tNmRec
+    lv1 = add_lvl LVL_SUCC uint 0 uint 0
+    lvU = add_lvl LVL_PARAM nmU uint 0
+    llU = add_ll lvU
+    eProp = add_expr EX2_SORT uint 0 uint 0 uint 0 uint 0 uint 0
+    eType = add_expr EX2_SORT uint 0 lv1 uint 0 uint 0 uint 0
+    eBv0 = add_expr EX2_BVAR uint 0 uint 0 uint 0 uint 0 uint 0
+    cI = add_expr EX2_CONST uint 0 nmI uint 0 uint 0 uint 0
+    eFalse = add_expr EX2_FORALL uint 0 nmP eProp eBv0 uint 0
+    d0 = add_decl DECL_IND nmI uint 0 uint 0 eType uint 0
+    put gDcAuxD ulong d0 uint 1
+    d1 = add_decl DECL_CTOR nmMk uint 0 uint 0 cI uint 0
+    put gDcAuxA ulong d1 nmI
+    put gDcAuxB ulong d1 uint 0
+    put gDcAuxC ulong d1 uint 0
+    put gDcAuxD ulong d1 uint 0
+    d2 = add_decl DECL_REC nmRec llU uint 1 eFalse uint 0
+    put gDcAuxA ulong d2 uint 0
+    put gDcAuxB ulong d2 uint 0
+    put gDcAuxC ulong d2 uint 1
+    put gDcAuxD ulong d2 uint 1
+    rc = encode_slab_to_raw
+    ret verify_gRaw_full
+  end
+  note kind == 16: --neg-bad-k-flag (Prop ind with nFld=1 claiming k=true -> rc=75)
+  rc = reset_slab PROFILE_LEAN4_CIC ulong 0x82 ulong 0
+  nmA = add_name_str uint 0 tStrA
+  nmH = add_name_str uint 0 tStrH
   nmI = add_name_str uint 0 tStrInd
+  nmMk = add_name_str nmI tNmMk
+  nmRec = add_name_str nmI tNmRec
   eProp = add_expr EX2_SORT uint 0 uint 0 uint 0 uint 0 uint 0
-  d0 = add_decl DECL_IND nmI uint 0 uint 0 eProp uint 0
+  eBv0 = add_expr EX2_BVAR uint 0 uint 0 uint 0 uint 0 uint 0
+  eBv1 = add_expr EX2_BVAR uint 0 uint 1 uint 0 uint 0 uint 0
+  cI = add_expr EX2_CONST uint 0 nmI uint 0 uint 0 uint 0
+  eIndTy = add_expr EX2_FORALL uint 0 nmA eProp eProp uint 0
+  eMkTy = add_expr EX2_FORALL uint 0 nmA eProp add_expr EX2_FORALL uint 0 nmH eBv0 add_expr EX2_APP uint 0 cI eBv1 uint 0 uint 0 uint 0 uint 0
+  d0 = add_decl DECL_IND nmI uint 0 uint 0 eIndTy uint 0
+  put gDcAuxA ulong d0 uint 1
+  put gDcAuxD ulong d0 uint 1
+  d1 = add_decl DECL_CTOR nmMk uint 0 uint 0 eMkTy uint 0
+  put gDcAuxA ulong d1 nmI
+  put gDcAuxB ulong d1 uint 0
+  put gDcAuxC ulong d1 uint 1
+  put gDcAuxD ulong d1 uint 1
+  d2 = add_decl DECL_REC nmRec uint 0 uint 0 eProp uint 0
+  put gDcFlags ulong d2 uint 2
+  put gDcAuxA ulong d2 uint 1
+  put gDcAuxB ulong d2 uint 0
+  put gDcAuxC ulong d2 uint 1
+  put gDcAuxD ulong d2 uint 1
+  rc = encode_slab_to_raw
+  ret verify_gRaw_full
+end
+
+fn run_neg_m1c kind ulong to ulong
+  if le kind 16
+    ret run_neg_m1c_a kind
+  end
+  if eq kind 17
+    note --neg-bad-ctor-ret: MyInd : Type | mk : Prop (rc=75)
+    rc = reset_slab PROFILE_LEAN4_CIC ulong 2 ulong 0
+    nmI = add_name_str uint 0 tStrInd
+    nmMk = add_name_str nmI tNmMk
+    lv1 = add_lvl LVL_SUCC uint 0 uint 0
+    eProp = add_expr EX2_SORT uint 0 uint 0 uint 0 uint 0 uint 0
+    eType = add_expr EX2_SORT uint 0 lv1 uint 0 uint 0 uint 0
+    d0 = add_decl DECL_IND nmI uint 0 uint 0 eType uint 0
+    put gDcAuxD ulong d0 uint 1
+    d1 = add_decl DECL_CTOR nmMk uint 0 uint 0 eProp uint 0
+    put gDcAuxA ulong d1 nmI
+    put gDcAuxB ulong d1 uint 0
+    put gDcAuxC ulong d1 uint 0
+    put gDcAuxD ulong d1 uint 0
+    rc = encode_slab_to_raw
+    ret verify_gRaw_full
+  end
+  if eq kind 18
+    note --neg-bad-proj-idx: MyBox (A:Type) : Type | mk : A -> MyBox A; proj idx=1 (rc=75)
+    rc = reset_slab PROFILE_LEAN4_CIC ulong 10 ulong 0
+    nmA = add_name_str uint 0 tStrA
+    nmX = add_name_str uint 0 tStrX
+    nmI = add_name_str uint 0 tStrInd
+    nmMk = add_name_str nmI tNmMk
+    nmBad = add_name_str uint 0 tStrBad
+    lv1 = add_lvl LVL_SUCC uint 0 uint 0
+    eType = add_expr EX2_SORT uint 0 lv1 uint 0 uint 0 uint 0
+    eBv0 = add_expr EX2_BVAR uint 0 uint 0 uint 0 uint 0 uint 0
+    eBv1 = add_expr EX2_BVAR uint 0 uint 1 uint 0 uint 0 uint 0
+    cI = add_expr EX2_CONST uint 0 nmI uint 0 uint 0 uint 0
+    eIndTy = add_expr EX2_FORALL uint 0 nmA eType eType uint 0
+    eBoxA = add_expr EX2_APP uint 0 cI eBv0 uint 0 uint 0
+    eBoxA1 = add_expr EX2_APP uint 0 cI eBv1 uint 0 uint 0
+    eMkTy = add_expr EX2_FORALL uint 0 nmA eType add_expr EX2_FORALL uint 0 nmX eBv0 eBoxA1 uint 0 uint 0
+    d0 = add_decl DECL_IND nmI uint 0 uint 0 eIndTy uint 0
+    put gDcAuxA ulong d0 uint 1
+    put gDcAuxD ulong d0 uint 1
+    d1 = add_decl DECL_CTOR nmMk uint 0 uint 0 eMkTy uint 0
+    put gDcAuxA ulong d1 nmI
+    put gDcAuxB ulong d1 uint 0
+    put gDcAuxC ulong d1 uint 1
+    put gDcAuxD ulong d1 uint 1
+    eBadTy = add_expr EX2_FORALL uint 0 nmA eType add_expr EX2_FORALL uint 0 nmX eBoxA eBv1 uint 0 uint 0
+    eProj = add_expr EX2_PROJ uint 0 nmI uint 1 eBv0 uint 0
+    eBadVal = add_expr EX2_LAM uint 0 nmA eType add_expr EX2_LAM uint 0 nmX eBoxA eProj uint 0 uint 0
+    d2 = add_decl DECL_DEF nmBad uint 0 uint 0 eBadTy eBadVal
+    rc = encode_slab_to_raw
+    ret verify_gRaw_full
+  end
+  if eq kind 19
+    note --neg-forged-quot: DECL_QUOT Quot.{u} with forged type Sort u (rc=75)
+    rc = reset_slab PROFILE_LEAN4_CIC ulong 0x11 ulong 0
+    nmU = add_name_str uint 0 tStrU
+    nmQ = add_name_str uint 0 tNmQuot
+    lvU = add_lvl LVL_PARAM nmU uint 0
+    llU = add_ll lvU
+    eSortU = add_expr EX2_SORT uint 0 lvU uint 0 uint 0 uint 0
+    d0 = add_decl DECL_QUOT nmQ llU uint 1 eSortU uint 0
+    put gDcFlags ulong d0 uint 0
+    rc = encode_slab_to_raw
+    ret verify_gRaw_full
+  end
+  note kind == 20: --neg-univ-ind-escape: BadEsc : Type 0 | mk : Type 0 -> BadEsc (rc=75)
+  rc = reset_slab PROFILE_LEAN4_CIC ulong 2 ulong 0
+  nmI = add_name_str uint 0 tStrInd
+  nmMk = add_name_str nmI tNmMk
+  nmX = add_name_str uint 0 tStrX
+  lv1 = add_lvl LVL_SUCC uint 0 uint 0
+  eType = add_expr EX2_SORT uint 0 lv1 uint 0 uint 0 uint 0
+  cI = add_expr EX2_CONST uint 0 nmI uint 0 uint 0 uint 0
+  eMkTy = add_expr EX2_FORALL uint 0 nmX eType cI uint 0
+  d0 = add_decl DECL_IND nmI uint 0 uint 0 eType uint 0
+  put gDcAuxD ulong d0 uint 1
+  d1 = add_decl DECL_CTOR nmMk uint 0 uint 0 eMkTy uint 0
+  put gDcAuxA ulong d1 nmI
+  put gDcAuxB ulong d1 uint 0
+  put gDcAuxC ulong d1 uint 0
+  put gDcAuxD ulong d1 uint 1
   rc = encode_slab_to_raw
   ret verify_gRaw_full
 end
@@ -5599,7 +8801,19 @@ fn expected_neg_rc kind ulong to ulong
   if eq kind 11
     ret K_ERR_TRUST_COMP
   end
-  ret K_ERR_UNSUPPORTED
+  if eq kind 12
+    ret K_ERR_UNSUPPORTED
+  end
+  if eq kind 13
+    ret K_ERR_STRICT_POS
+  end
+  if eq kind 14
+    ret K_ERR_LARGE_ELIM
+  end
+  if eq kind 15
+    ret K_ERR_DEFEQ
+  end
+  ret K_ERR_TYPE
 end
 
 fn run_full_selftest to ulong
@@ -5647,7 +8861,7 @@ fn run_full_selftest to ulong
     ret 1
   end
   ostr tOutStDttPass
-  for k ulong 12
+  for k ulong 20
     kid = add k 1
     got = run_neg_kind kid
     exp = expected_neg_rc kid
@@ -5705,6 +8919,30 @@ fn match_neg_flag alen ulong to ulong
   end
   if eq arg_eq_text alen tNegUnsupportedInd 1
     ret 12
+  end
+  if eq arg_eq_text alen tNegNonStrictPos 1
+    ret 13
+  end
+  if eq arg_eq_text alen tNegLargeElim 1
+    ret 14
+  end
+  if eq arg_eq_text alen tNegForgedRec 1
+    ret 15
+  end
+  if eq arg_eq_text alen tNegBadKFlag 1
+    ret 16
+  end
+  if eq arg_eq_text alen tNegBadCtorRet 1
+    ret 17
+  end
+  if eq arg_eq_text alen tNegBadProjIdx 1
+    ret 18
+  end
+  if eq arg_eq_text alen tNegForgedQuot 1
+    ret 19
+  end
+  if eq arg_eq_text alen tNegUnivIndEscape 1
+    ret 20
   end
   ret 0
 end
