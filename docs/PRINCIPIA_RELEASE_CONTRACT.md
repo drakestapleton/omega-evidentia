@@ -7,7 +7,7 @@
 ## Pinned `v1.0.0` Binary & Provenance Contract
 
 - **Canonical Release Tag:** `v1.0.0`
-- **Canonical Interplane Mirror:** `https://interplane.io/drakestapleton/omega-evidentia.git`
+- **Canonical Interplane Mirror (`git clone`):** `https://interplane.io/drakestapleton/omega-evidentia.git/info/refs`
 - **GitHub Mirror:** `https://github.com/drakestapleton/omega-evidentia`
 - **Toolchain Pin (`omc`):** `6ac2b1e7bd9b37f8800a0199960f9cb8170707d9fc58f51f3f00125a2d070173`
 - **Promoted Baseline Provenance:** `src/omega_proof_kernel_su3.om` (`omega-principia` commit `a786cd49ac82f88c2bb5bfccce87eb3e90452e09`, SHA-256 `1a1acaafd64a4ab6d0c8c835cb685616a1de9322728a6e588a114bff8edce660`)
