@@ -99,7 +99,7 @@ fi
 echo "=== [Gate 1] omega-inspector Strict Scan & Pure-OM-2 Compilation ==="
 mkdir -p build
 for src in src/evidentia_kernel.om src/evidentia_kernel_v2.om src/evidentia_l4e_ingest.om \
-           src/evidentia_frontend.om src/evidentia_cert.om \
+           src/evidentia_bazinga_sync.om src/evidentia_frontend.om src/evidentia_cert.om \
            src/evidentia_reval.om src/evidentia_store.om src/evidentia_interval_core.om \
            src/evidentia_gb10_interval.om src/evidentia_gb10_search.om; do
   if [ ! -f "$src" ]; then
@@ -269,10 +269,27 @@ expect_rc 0  "m1d_verify_advanced_53"     timeout --kill-after=10s 60s ./build/e
 cp data/pilots/m1d_advanced_v4331.omev2 "$tmp_dir/m1d_tamper.omev2"
 printf '\377' | dd of="$tmp_dir/m1d_tamper.omev2" bs=1 seek=200 count=1 conv=notrunc status=none
 expect_rc 74 "m1d_neg_tampered_advanced"  timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --verify-v2 "$tmp_dir/m1d_tamper.omev2"
+expect_rc 0  "m2b_store_inspect_yang_s1"  timeout --kill-after=10s 60s ./build/evidentia_store inspect data/yang/su3_folded_grid_v4320.omev2
+expect_rc 0  "m2b_verify_yang_s1_1615"    timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --verify-v2 data/yang/su3_folded_grid_v4320.omev2
+cp data/yang/su3_folded_grid_v4320.omev2 "$tmp_dir/yang_s1_tamper.omev2"
+printf '\377' | dd of="$tmp_dir/yang_s1_tamper.omev2" bs=1 seek=200 count=1 conv=notrunc status=none
+expect_rc 74 "m2b_neg_tampered_yang_s1"   timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --verify-v2 "$tmp_dir/yang_s1_tamper.omev2"
 expect_rc 74 "m2a_neg_malformed_json"     timeout --kill-after=10s 60s ./build/evidentia_l4e_ingest --neg-malformed-json
 expect_rc 85 "m2a_neg_unknown_key"        timeout --kill-after=10s 60s ./build/evidentia_l4e_ingest --neg-unknown-key
 expect_rc 74 "m2a_neg_bad_ref"            timeout --kill-after=10s 60s ./build/evidentia_l4e_ingest --neg-bad-ref
-echo "PASS [m1b_m2a_m1c_m1d_replay]: kernel_v2 (36/36 CLI neg + 2 tampers, 20/20 families) verified 52/52 Nat.add_comm + 8/8 Quot + 53/53 M1D advanced zero-Lean"
+echo "PASS [m1b_m2a_m1c_m1d_m2b_replay]: kernel_v2 (36/36 CLI neg + 3 tampers, 20/20 families) verified 52/52 Nat.add_comm + 8/8 Quot + 53/53 M1D + 1,615/1,615 real yang SU3FoldedGrid zero-Lean"
+
+echo "=== [Gate 2D] Bazinga OMZA01 Confluent Proof Sync Bridge (Non-TCB) ==="
+ZINGA_BIN="${ZINGA_BIN:-/home/drakestapleton/workspace/bazinga/bin/zinga}"
+if [ -x "$ZINGA_BIN" ]; then
+  expect_rc 0  "baz_selftest_2node_113"   timeout --kill-after=10s 120s ./build/evidentia_bazinga_sync self-test "$tmp_dir/baz_st" --zinga "$ZINGA_BIN"
+  expect_rc 74 "baz_neg_tampered_slab"    timeout --kill-after=10s 60s ./build/evidentia_bazinga_sync --neg-tampered-slab "$tmp_dir/baz_n1" --zinga "$ZINGA_BIN"
+  expect_rc 41 "baz_neg_bad_omrc"         timeout --kill-after=10s 60s ./build/evidentia_bazinga_sync --neg-bad-omrc "$tmp_dir/baz_n2" --zinga "$ZINGA_BIN"
+  expect_rc 32 "baz_neg_quarantine_actor" timeout --kill-after=10s 60s ./build/evidentia_bazinga_sync --neg-quarantined-actor "$tmp_dir/baz_n3" --zinga "$ZINGA_BIN"
+  echo "PASS [bazinga_omza01_bridge]: 2-node confluent OMZA01 sync + zero-Lean replay (113 decls) + 3/3 negative controls (74/41/32)"
+else
+  echo "SKIP [bazinga_omza01_bridge]: $ZINGA_BIN not installed"
+fi
 
 echo "=== [Gate 3] Milestone 1: 3-Axis Epistemic Certificates & Re-Validation Ledger ==="
 expect_rc 0  "m1_cert_selftest"         timeout --kill-after=10s 60s ./build/evidentia_cert self-test
@@ -379,7 +396,7 @@ RECEIPTS=(
   docs/evidence/M2_SILICON_UNITY_RECEIPT.md
   docs/evidence/M3_GB10_SEARCH_RECEIPT.md
 )
-for opt in docs/evidence/M0_SOUNDNESS_QUARANTINE_RECEIPT.md docs/evidence/M1A_OMEV02_STORAGE_RECEIPT.md docs/evidence/M1B_M2A_DTT_PILOT_RECEIPT.md docs/evidence/M1C_INDUCTIVES_REPLAY_RECEIPT.md docs/evidence/M1D_ADVANCED_INDUCTIVES_RECEIPT.md docs/evidence/LEAN_SEVERANCE_AUDIT.md docs/evidence/EVIDENTIA_MASTER_RECEIPT.md; do
+for opt in docs/evidence/M0_SOUNDNESS_QUARANTINE_RECEIPT.md docs/evidence/M1A_OMEV02_STORAGE_RECEIPT.md docs/evidence/M1B_M2A_DTT_PILOT_RECEIPT.md docs/evidence/M1C_INDUCTIVES_REPLAY_RECEIPT.md docs/evidence/M1D_ADVANCED_INDUCTIVES_RECEIPT.md docs/evidence/M2B_YANG_PURE29_BAZINGA_RECEIPT.md docs/evidence/LEAN_SEVERANCE_AUDIT.md docs/evidence/EVIDENTIA_MASTER_RECEIPT.md; do
   if [ -f "$opt" ]; then
     RECEIPTS+=("$opt")
   fi

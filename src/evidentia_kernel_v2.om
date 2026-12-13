@@ -69,10 +69,18 @@ const BN_MAX_BITS          ulong 65536
 const BN_MAX_LIMBS         ulong 2048
 const BN_ERR_ID            ulong 0xffffffffffffffff
 const ERR_U32              uint 0xffffffff
-const WHNF_BUDGET          ulong 100000
-const DEFEQ_BUDGET         ulong 200000
+const WHNF_BUDGET          ulong 100000000
+const DEFEQ_BUDGET         ulong 5000000
 const DEFEQ_CACHE_SZ       ulong 4096
 const DEFEQ_CACHE_MASK     ulong 4095
+const INFER_CACHE_SZ       ulong 65536
+const INFER_CACHE_MASK     ulong 65535
+const TM_CACHE_SZ          ulong 65536
+const TM_CACHE_MASK        ulong 65535
+const WHNF_CACHE_SZ        ulong 65536
+const WHNF_CACHE_MASK      ulong 65535
+const HC_SZ                ulong 262144
+const HC_MASK              ulong 262143
 
 const OP_INFER             uint 1
 const OP_INFER_APP_FN      uint 2
@@ -104,6 +112,8 @@ const OP_K_CHECK_A         uint 27
 const OP_K_APPLY_A         uint 28
 const OP_K_CHECK_B         uint 29
 const OP_K_APPLY_B         uint 30
+const OP_INFER_CACHE       uint 31
+const OP_WHNF0_FALLBACK    uint 32
 
 const WH_FR_PROJ           uint 1
 const WH_FR_IOTA           uint 2
@@ -111,6 +121,8 @@ const WH_FR_QUOT           uint 3
 const WH_FR_NAT1           uint 4
 const WH_FR_NAT2_A         uint 5
 const WH_FR_NAT2_B         uint 6
+const WH_FR_K_A            uint 7
+const WH_FR_K_B            uint 8
 
 const NAT_OP_ADD           uint 1
 const NAT_OP_SUB           uint 2
@@ -120,6 +132,7 @@ const NAT_OP_DIV           uint 5
 const NAT_OP_MOD           uint 6
 const NAT_OP_BEQ           uint 7
 const NAT_OP_BLE           uint 8
+const NAT_OP_GCD           uint 9
 
 note =========================================================================
 note Global State & Dynamic Arenas
@@ -183,6 +196,7 @@ global gNmPar              uint *
 global gNmA                ulong *
 global gNmB                ulong *
 global gNmH                uchar *
+global gNmH64              ulong *
 global gNmCap              ulong 1
 
 global gLvKind             uint *
@@ -203,8 +217,15 @@ global gExB                uint *
 global gExC                uint *
 global gExD                uint *
 global gExH                uchar *
+global gExVisEpoch         ulong *
+global gVisEpoch           ulong 1
 global gExCap              ulong 1
 global gRtExprs            ulong 1
+global gHcEpoch            ulong 1
+global gHcEp               ulong 262144
+global gHcId               uint 262144
+global gNlEp               ulong 65536
+global gNlId               uint 65536
 
 global gDcKind             uint *
 global gDcFlags            uint *
@@ -248,6 +269,7 @@ global gIndAuxParOff       uint *
 global gIndAuxParLen       uint *
 global gIndMinOff          uint *
 global gIndRecIdx          uint *
+global gIndCtorHead        uint *
 
 global gBlkCount           ulong 1
 global gBlkCap             ulong 1
@@ -270,6 +292,7 @@ global gCtorCidx           uint *
 global gCtorNFld           uint *
 global gCtorIsRec          uint *
 global gCtorFldOff         uint *
+global gCtorNext           uint *
 
 global gFldRecK            uint *
 global gFldRecTgt          uint *
@@ -320,6 +343,8 @@ note Admitted environment (indices into gDc* for admitted decls)
 global gEnvCount           ulong 1
 global gEnvDecl            uint *
 global gEnvCap             ulong 1
+global gEnvHashTab         uint *
+global gEnvHashCap         ulong 1
 
 note Kernel runtime error latch
 global gErr                ulong 1
@@ -359,39 +384,54 @@ global lvFlatOff           ulong 512
 global lvFlatStk           uint 512
 
 note Term substitution / traversal stacks
-global tmWkId              uint 8192
-global tmWkDep             uint 8192
-global tmWkPh              uint 8192
-global tmRes               uint 8192
+global tmWkId              uint 65536
+global tmWkDep             uint 65536
+global tmWkPh              uint 65536
+global tmRes               uint 65536
 global tmLlTmp             uint 256
+global gTmMemoEpoch        ulong 1
+global tmMemoEp            ulong 65536
+global tmMemoId            uint 65536
+global tmMemoDep           uint 65536
+global tmMemoRes           uint 65536
 
 note WHNF application spine stack & iterative sub-reduction frame stack
-global whArgs              uint 2048
+global whArgs              uint 65536
 global whArgsA             uint 1024
 global whArgsB             uint 1024
-global whFrKind            uint 256
-global whFrBase            ulong 256
-global whFrA               uint 256
-global whFrB               uint 256
-global whFrC               uint 256
-global whFrAllow           ulong 256
+global whFrKind            uint 16384
+global whFrBase            ulong 16384
+global whFrA               uint 16384
+global whFrB               uint 16384
+global whFrC               uint 16384
+global whFrAllow           ulong 16384
+global whFrRoot            uint 16384
+global whFrK               uint 16384
+global whFrKBase           ulong 16384
+global kEqA                uint 4096
+global kEqB                uint 4096
+global kEqSp               ulong 1
+global wcEpoch             ulong 65536
+global wcExpr              uint 65536
+global wcAllow             uchar 65536
+global wcRes               uint 65536
 
 note Local context (stack-disciplined EX2_FVAR bindings)
-global gCtxTy              uint 2048
-global gCtxHasVal          uint 2048
-global gCtxVal             uint 2048
+global gCtxTy              uint 8192
+global gCtxHasVal          uint 8192
+global gCtxVal             uint 8192
 global gCtxLen             ulong 1
 global gBaseCtxLen         ulong 1
 global gCtxEpoch           ulong 1
 
 note Unified DTT iterative work stack (infer_type + is_defeq, zero recursion)
-global wkOp                uint 8192
-global wkA                 uint 8192
-global wkB                 uint 8192
-global wkC                 uint 8192
-global wkD                 uint 8192
+global wkOp                uint 65536
+global wkA                 uint 65536
+global wkB                 uint 65536
+global wkC                 uint 65536
+global wkD                 uint 65536
 global wkSp                ulong 1
-global dttRes              uint 8192
+global dttRes              uint 65536
 global dttResSp            ulong 1
 
 note Bounded context-aware defeq cache
@@ -399,6 +439,11 @@ global dcEpoch             ulong 4096
 global dcA                 uint 4096
 global dcB                 uint 4096
 global dcRes               uchar 4096
+global eqStkA              uint 1024
+global eqStkB              uint 1024
+global icEpoch             ulong 65536
+global icExpr              uint 65536
+global icTy                uint 65536
 
 note Current declaration level params & known primitive name IDs
 global curLpOff            ulong 1
@@ -466,10 +511,12 @@ text tNmDiv                "div"
 text tNmMod                "mod"
 text tNmBeq                "beq"
 text tNmBle                "ble"
+text tNmGcd                "gcd"
 text tNmString             "String"
 text tNmEq                 "Eq"
 text tNmIff                "Iff"
 text tNmNonempty           "Nonempty"
+text tNmProd               "Prod"
 text tNmBool               "Bool"
 text tNmTrue               "true"
 text tNmFalse              "false"
@@ -1050,6 +1097,10 @@ fn ensure_nm_cap need ulong to ulong
   if lt r 0
     ret K_ERR_CAPACITY
   end
+  r = enlarge gNmH64 nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
   put gNmCap 0 nc
   ret K_OK
 end
@@ -1130,6 +1181,10 @@ fn ensure_ex_cap need ulong to ulong
     ret K_ERR_CAPACITY
   end
   r = enlarge gExH mul nc 32
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gExVisEpoch nc
   if lt r 0
     ret K_ERR_CAPACITY
   end
@@ -1315,6 +1370,10 @@ fn ensure_ind_cap_d nc ulong to ulong
   if lt r 0
     ret K_ERR_CAPACITY
   end
+  r = enlarge gIndCtorHead nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
   ret K_OK
 end
 
@@ -1415,6 +1474,10 @@ fn ensure_ctor_cap need ulong to ulong
     ret K_ERR_CAPACITY
   end
   r = enlarge gCtorFldOff nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gCtorNext nc
   if lt r 0
     ret K_ERR_CAPACITY
   end
@@ -1696,6 +1759,11 @@ fn hash_name idx ulong to void
   for i ulong 32
     put gNmH add base i get shaOut i
   end
+  h64 = ulong 0
+  for i ulong 8
+    h64 = or shl h64 8 ulong get shaOut i
+  end
+  put gNmH64 idx h64
 end
 
 fn hash_level idx ulong to void
@@ -3063,6 +3131,20 @@ fn bn_pow base ulong exp ulong to ulong
   ret acc
 end
 
+fn bn_gcd a ulong b ulong to ulong
+  x = a
+  y = b
+  while gt get bnLen y 0 bound 65536
+    rc = bn_divmod x y
+    if ne rc K_OK
+      ret BN_ERR_ID
+    end
+    x = y
+    y = get bnLastR 0
+  end
+  ret x
+end
+
 note =========================================================================
 note Part 4: Algebraic Universe Level Decision Procedure (Iterative, <=64 Splits)
 note =========================================================================
@@ -3073,6 +3155,9 @@ fn name_eq n1 uint n2 uint to ulong
   end
   nn = get hNNames 0
   if or ge ulong n1 nn ge ulong n2 nn
+    ret 0
+  end
+  if ne get gNmH64 ulong n1 get gNmH64 ulong n2
     ret 0
   end
   b1 = mul ulong n1 32
@@ -3087,7 +3172,7 @@ end
 
 fn mk_lvl k uint a uint b uint to uint
   idx = get gRtLevels 0
-  if ge idx 2000000
+  if ge idx 8000000
     put gErr 0 K_ERR_CAPACITY
     ret ERR_U32
   end
@@ -3654,13 +3739,75 @@ fn check_banned_name nm uint to ulong
   ret K_OK
 end
 
-fn env_lookup nm uint to ulong
+fn env_hash_insert_raw di ulong to void
+  cap = get gEnvHashCap 0
+  mask = sub cap 1
+  nm = get gDcNm di
+  slot = and get gNmH64 ulong nm mask
+  for probe ulong cap bound 10000000
+    cur = get gEnvHashTab slot
+    if eq cur ERR_U32
+      put gEnvHashTab slot uint di
+      ret
+    end
+    slot = and add slot 1 mask
+  end
+end
+
+fn env_add di ulong to ulong
   ec = get gEnvCount 0
-  for i ulong ec bound 1000000
-    di = ulong get gEnvDecl i
+  rc = ensure_env_cap add ec 1
+  if ne rc K_OK
+    ret rc
+  end
+  cap = get gEnvHashCap 0
+  if or eq cap 0 ge mul add ec 1 2 cap
+    nc = ulong 256
+    if gt cap 0
+      nc = shl cap 1
+    end
+    while ge mul add ec 1 2 nc bound 32
+      nc = shl nc 1
+    end
+    r = enlarge gEnvHashTab nc
+    if lt r 0
+      ret K_ERR_CAPACITY
+    end
+    put gEnvHashCap 0 nc
+    for i ulong nc bound 10000000
+      put gEnvHashTab i ERR_U32
+    end
+    for i ulong ec bound 10000000
+      env_hash_insert_raw ulong get gEnvDecl i
+    end
+  end
+  put gEnvDecl ec uint di
+  put gEnvCount 0 add ec 1
+  env_hash_insert_raw di
+  ret K_OK
+end
+
+fn env_lookup nm uint to ulong
+  cap = get gEnvHashCap 0
+  if eq cap 0
+    ret ulong 0xffffffffffffffff
+  end
+  nn = get hNNames 0
+  if ge ulong nm nn
+    ret ulong 0xffffffffffffffff
+  end
+  mask = sub cap 1
+  slot = and get gNmH64 ulong nm mask
+  for probe ulong cap bound 10000000
+    cur = get gEnvHashTab slot
+    if eq cur ERR_U32
+      ret ulong 0xffffffffffffffff
+    end
+    di = ulong cur
     if eq name_eq get gDcNm di nm 1
       ret di
     end
+    slot = and add slot 1 mask
   end
   ret ulong 0xffffffffffffffff
 end
@@ -3678,8 +3825,17 @@ fn mk_ll_slice_push lid uint to uint
 end
 
 fn mk_expr k uint fl uint a uint b uint c uint d uint to uint
+  ep = get gHcEpoch 0
+  h = xor mul ulong k ulong 2654435761 xor mul ulong fl ulong 2246822519 xor mul ulong a ulong 3266489917 xor mul ulong b ulong 668265263 xor mul ulong c ulong 374761393 mul ulong d ulong 1597334677
+  sl = and h HC_MASK
+  if eq get gHcEp sl ep
+    cid = ulong get gHcId sl
+    if and eq get gExKind cid k and eq get gExFlags cid fl and eq get gExA cid a and eq get gExB cid b and eq get gExC cid c eq get gExD cid d
+      ret uint cid
+    end
+  end
   idx = get gRtExprs 0
-  if ge idx 4000000
+  if ge idx 64000000
     put gErr 0 K_ERR_CAPACITY
     ret ERR_U32
   end
@@ -3695,20 +3851,44 @@ fn mk_expr k uint fl uint a uint b uint c uint d uint to uint
   put gExC idx c
   put gExD idx d
   put gRtExprs 0 add idx 1
+  put gHcEp sl ep
+  put gHcId sl uint idx
   ret uint idx
 end
 
+fn tm_memo_get id uint dep uint to uint
+  ep = get gTmMemoEpoch 0
+  sl = and xor mul ulong id ulong 2654435761 mul ulong dep ulong 2246822519 TM_CACHE_MASK
+  if ne get tmMemoEp sl ep
+    ret ERR_U32
+  end
+  if or ne get tmMemoId sl id ne get tmMemoDep sl dep
+    ret ERR_U32
+  end
+  ret get tmMemoRes sl
+end
+
+fn tm_memo_put id uint dep uint res uint to void
+  ep = get gTmMemoEpoch 0
+  sl = and xor mul ulong id ulong 2654435761 mul ulong dep ulong 2246822519 TM_CACHE_MASK
+  put tmMemoEp sl ep
+  put tmMemoId sl id
+  put tmMemoDep sl dep
+  put tmMemoRes sl res
+end
+
 fn expr_inst_bvar root uint depth0 uint rep uint to uint
+  put gTmMemoEpoch 0 add get gTmMemoEpoch 0 1
   sp = ulong 1
   rsp = ulong 0
   put tmWkId 0 root
   put tmWkDep 0 depth0
   put tmWkPh 0 uint 0
-  for step ulong 200000
+  for step ulong 2000000
     if eq sp 0
       ret get tmRes 0
     end
-    if ge rsp 8192
+    if ge rsp 65536
       put gErr 0 K_ERR_CAPACITY
       ret ERR_U32
     end
@@ -3739,207 +3919,12 @@ fn expr_inst_bvar root uint depth0 uint rep uint to uint
           put tmRes rsp id
           rsp = add rsp 1
         else
-          if ge add sp 4 8192
-            put gErr 0 K_ERR_CAPACITY
-            ret ERR_U32
-          end
-          put tmWkId sp id
-          put tmWkDep sp dep
-          put tmWkPh sp uint 1
-          sp = add sp 1
-          if eq k EX2_APP
-            put tmWkId sp get gExB ulong id
-            put tmWkDep sp dep
-            put tmWkPh sp uint 0
-            sp = add sp 1
-            put tmWkId sp get gExA ulong id
-            put tmWkDep sp dep
-            put tmWkPh sp uint 0
-            sp = add sp 1
-          else
-            if or eq k EX2_LAM eq k EX2_FORALL
-              put tmWkId sp get gExC ulong id
-              put tmWkDep sp add dep uint 1
-              put tmWkPh sp uint 0
-              sp = add sp 1
-              put tmWkId sp get gExB ulong id
-              put tmWkDep sp dep
-              put tmWkPh sp uint 0
-              sp = add sp 1
-            else
-              if eq k EX2_LET
-                put tmWkId sp get gExD ulong id
-                put tmWkDep sp add dep uint 1
-                put tmWkPh sp uint 0
-                sp = add sp 1
-                put tmWkId sp get gExC ulong id
-                put tmWkDep sp dep
-                put tmWkPh sp uint 0
-                sp = add sp 1
-                put tmWkId sp get gExB ulong id
-                put tmWkDep sp dep
-                put tmWkPh sp uint 0
-                sp = add sp 1
-              else
-                if eq k EX2_MDATA
-                  put tmWkId sp get gExA ulong id
-                  put tmWkDep sp dep
-                  put tmWkPh sp uint 0
-                  sp = add sp 1
-                else
-                  if eq k EX2_PROJ
-                    put tmWkId sp get gExC ulong id
-                    put tmWkDep sp dep
-                    put tmWkPh sp uint 0
-                    sp = add sp 1
-                  else
-                    put tmRes rsp id
-                    rsp = add rsp 1
-                    sp = sub sp 1
-                  end
-                end
-              end
-            end
-          end
-        end
-      end
-    else
-      if eq k EX2_APP
-        rsp = sub rsp 1
-        r2 = get tmRes rsp
-        rsp = sub rsp 1
-        r1 = get tmRes rsp
-        if and eq r1 get gExA ulong id eq r2 get gExB ulong id
-          put tmRes rsp id
-        else
-          ne_ = mk_expr EX2_APP uint 0 r1 r2 uint 0 uint 0
-          if eq ne_ ERR_U32
-            ret ERR_U32
-          end
-          put tmRes rsp ne_
-        end
-        rsp = add rsp 1
-      else
-        if or eq k EX2_LAM eq k EX2_FORALL
-          rsp = sub rsp 1
-          r2 = get tmRes rsp
-          rsp = sub rsp 1
-          r1 = get tmRes rsp
-          if and eq r1 get gExB ulong id eq r2 get gExC ulong id
-            put tmRes rsp id
-          else
-            ne_ = mk_expr k get gExFlags ulong id get gExA ulong id r1 r2 uint 0
-            if eq ne_ ERR_U32
-              ret ERR_U32
-            end
-            put tmRes rsp ne_
-          end
-          rsp = add rsp 1
-        else
-          if eq k EX2_LET
-            rsp = sub rsp 1
-            r3 = get tmRes rsp
-            rsp = sub rsp 1
-            r2 = get tmRes rsp
-            rsp = sub rsp 1
-            r1 = get tmRes rsp
-            if and eq r1 get gExB ulong id and eq r2 get gExC ulong id eq r3 get gExD ulong id
-              put tmRes rsp id
-            else
-              ne_ = mk_expr EX2_LET get gExFlags ulong id get gExA ulong id r1 r2 r3
-              if eq ne_ ERR_U32
-                ret ERR_U32
-              end
-              put tmRes rsp ne_
-            end
+          mv = tm_memo_get id dep
+          if ne mv ERR_U32
+            put tmRes rsp mv
             rsp = add rsp 1
           else
-            if eq k EX2_PROJ
-              rsp = sub rsp 1
-              r1 = get tmRes rsp
-              if eq r1 get gExC ulong id
-                put tmRes rsp id
-              else
-                ne_ = mk_expr EX2_PROJ uint 0 get gExA ulong id get gExB ulong id r1 uint 0
-                if eq ne_ ERR_U32
-                  ret ERR_U32
-                end
-                put tmRes rsp ne_
-              end
-              rsp = add rsp 1
-            else
-              rsp = sub rsp 1
-              r1 = get tmRes rsp
-              if eq r1 get gExA ulong id
-                put tmRes rsp id
-              else
-                ne_ = mk_expr EX2_MDATA uint 0 r1 get gExB ulong id get gExC ulong id uint 0
-                if eq ne_ ERR_U32
-                  ret ERR_U32
-                end
-                put tmRes rsp ne_
-              end
-              rsp = add rsp 1
-            end
-          end
-        end
-      end
-    end
-  end
-  put gErr 0 K_ERR_CAPACITY
-  ret ERR_U32
-end
-
-fn expr_abstract root uint fid uint depth0 uint to uint
-  sp = ulong 1
-  rsp = ulong 0
-  put tmWkId 0 root
-  put tmWkDep 0 depth0
-  put tmWkPh 0 uint 0
-  for step ulong 200000
-    if eq sp 0
-      ret get tmRes 0
-    end
-    if ge rsp 8192
-      put gErr 0 K_ERR_CAPACITY
-      ret ERR_U32
-    end
-    sp = sub sp 1
-    id = get tmWkId sp
-    dep = get tmWkDep sp
-    ph = get tmWkPh sp
-    k = get gExKind ulong id
-    if eq ph 0
-      if eq k EX2_FVAR
-        if eq get gExA ulong id fid
-          nb = mk_expr EX2_BVAR uint 0 dep uint 0 uint 0 uint 0
-          if eq nb ERR_U32
-            ret ERR_U32
-          end
-          put tmRes rsp nb
-        else
-          put tmRes rsp id
-        end
-        rsp = add rsp 1
-      else
-        if eq k EX2_BVAR
-          bv = get gExA ulong id
-          if ge bv dep
-            nb = mk_expr EX2_BVAR uint 0 add bv uint 1 uint 0 uint 0 uint 0
-            if eq nb ERR_U32
-              ret ERR_U32
-            end
-            put tmRes rsp nb
-          else
-            put tmRes rsp id
-          end
-          rsp = add rsp 1
-        else
-          if or eq k EX2_SORT or eq k EX2_CONST or eq k EX2_NAT_LIT eq k EX2_STR_LIT
-            put tmRes rsp id
-            rsp = add rsp 1
-          else
-            if ge add sp 4 8192
+            if ge add sp 4 65536
               put gErr 0 K_ERR_CAPACITY
               ret ERR_U32
             end
@@ -4085,6 +4070,216 @@ fn expr_abstract root uint fid uint depth0 uint to uint
           end
         end
       end
+      tm_memo_put id dep get tmRes sub rsp 1
+    end
+  end
+  put gErr 0 K_ERR_CAPACITY
+  ret ERR_U32
+end
+
+fn expr_abstract root uint fid uint depth0 uint to uint
+  put gTmMemoEpoch 0 add get gTmMemoEpoch 0 1
+  sp = ulong 1
+  rsp = ulong 0
+  put tmWkId 0 root
+  put tmWkDep 0 depth0
+  put tmWkPh 0 uint 0
+  for step ulong 2000000
+    if eq sp 0
+      ret get tmRes 0
+    end
+    if ge rsp 65536
+      put gErr 0 K_ERR_CAPACITY
+      ret ERR_U32
+    end
+    sp = sub sp 1
+    id = get tmWkId sp
+    dep = get tmWkDep sp
+    ph = get tmWkPh sp
+    k = get gExKind ulong id
+    if eq ph 0
+      if eq k EX2_FVAR
+        if eq get gExA ulong id fid
+          nb = mk_expr EX2_BVAR uint 0 dep uint 0 uint 0 uint 0
+          if eq nb ERR_U32
+            ret ERR_U32
+          end
+          put tmRes rsp nb
+        else
+          put tmRes rsp id
+        end
+        rsp = add rsp 1
+      else
+        if eq k EX2_BVAR
+          bv = get gExA ulong id
+          if ge bv dep
+            nb = mk_expr EX2_BVAR uint 0 add bv uint 1 uint 0 uint 0 uint 0
+            if eq nb ERR_U32
+              ret ERR_U32
+            end
+            put tmRes rsp nb
+          else
+            put tmRes rsp id
+          end
+          rsp = add rsp 1
+        else
+          if or eq k EX2_SORT or eq k EX2_CONST or eq k EX2_NAT_LIT eq k EX2_STR_LIT
+            put tmRes rsp id
+            rsp = add rsp 1
+          else
+            mv = tm_memo_get id dep
+            if ne mv ERR_U32
+              put tmRes rsp mv
+              rsp = add rsp 1
+            else
+              if ge add sp 4 65536
+                put gErr 0 K_ERR_CAPACITY
+                ret ERR_U32
+              end
+              put tmWkId sp id
+              put tmWkDep sp dep
+              put tmWkPh sp uint 1
+              sp = add sp 1
+              if eq k EX2_APP
+                put tmWkId sp get gExB ulong id
+                put tmWkDep sp dep
+                put tmWkPh sp uint 0
+                sp = add sp 1
+                put tmWkId sp get gExA ulong id
+                put tmWkDep sp dep
+                put tmWkPh sp uint 0
+                sp = add sp 1
+              else
+                if or eq k EX2_LAM eq k EX2_FORALL
+                  put tmWkId sp get gExC ulong id
+                  put tmWkDep sp add dep uint 1
+                  put tmWkPh sp uint 0
+                  sp = add sp 1
+                  put tmWkId sp get gExB ulong id
+                  put tmWkDep sp dep
+                  put tmWkPh sp uint 0
+                  sp = add sp 1
+                else
+                  if eq k EX2_LET
+                    put tmWkId sp get gExD ulong id
+                    put tmWkDep sp add dep uint 1
+                    put tmWkPh sp uint 0
+                    sp = add sp 1
+                    put tmWkId sp get gExC ulong id
+                    put tmWkDep sp dep
+                    put tmWkPh sp uint 0
+                    sp = add sp 1
+                    put tmWkId sp get gExB ulong id
+                    put tmWkDep sp dep
+                    put tmWkPh sp uint 0
+                    sp = add sp 1
+                  else
+                    if eq k EX2_MDATA
+                      put tmWkId sp get gExA ulong id
+                      put tmWkDep sp dep
+                      put tmWkPh sp uint 0
+                      sp = add sp 1
+                    else
+                      if eq k EX2_PROJ
+                        put tmWkId sp get gExC ulong id
+                        put tmWkDep sp dep
+                        put tmWkPh sp uint 0
+                        sp = add sp 1
+                      else
+                        put tmRes rsp id
+                        rsp = add rsp 1
+                        sp = sub sp 1
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    else
+      if eq k EX2_APP
+        rsp = sub rsp 1
+        r2 = get tmRes rsp
+        rsp = sub rsp 1
+        r1 = get tmRes rsp
+        if and eq r1 get gExA ulong id eq r2 get gExB ulong id
+          put tmRes rsp id
+        else
+          ne_ = mk_expr EX2_APP uint 0 r1 r2 uint 0 uint 0
+          if eq ne_ ERR_U32
+            ret ERR_U32
+          end
+          put tmRes rsp ne_
+        end
+        rsp = add rsp 1
+      else
+        if or eq k EX2_LAM eq k EX2_FORALL
+          rsp = sub rsp 1
+          r2 = get tmRes rsp
+          rsp = sub rsp 1
+          r1 = get tmRes rsp
+          if and eq r1 get gExB ulong id eq r2 get gExC ulong id
+            put tmRes rsp id
+          else
+            ne_ = mk_expr k get gExFlags ulong id get gExA ulong id r1 r2 uint 0
+            if eq ne_ ERR_U32
+              ret ERR_U32
+            end
+            put tmRes rsp ne_
+          end
+          rsp = add rsp 1
+        else
+          if eq k EX2_LET
+            rsp = sub rsp 1
+            r3 = get tmRes rsp
+            rsp = sub rsp 1
+            r2 = get tmRes rsp
+            rsp = sub rsp 1
+            r1 = get tmRes rsp
+            if and eq r1 get gExB ulong id and eq r2 get gExC ulong id eq r3 get gExD ulong id
+              put tmRes rsp id
+            else
+              ne_ = mk_expr EX2_LET get gExFlags ulong id get gExA ulong id r1 r2 r3
+              if eq ne_ ERR_U32
+                ret ERR_U32
+              end
+              put tmRes rsp ne_
+            end
+            rsp = add rsp 1
+          else
+            if eq k EX2_PROJ
+              rsp = sub rsp 1
+              r1 = get tmRes rsp
+              if eq r1 get gExC ulong id
+                put tmRes rsp id
+              else
+                ne_ = mk_expr EX2_PROJ uint 0 get gExA ulong id get gExB ulong id r1 uint 0
+                if eq ne_ ERR_U32
+                  ret ERR_U32
+                end
+                put tmRes rsp ne_
+              end
+              rsp = add rsp 1
+            else
+              rsp = sub rsp 1
+              r1 = get tmRes rsp
+              if eq r1 get gExA ulong id
+                put tmRes rsp id
+              else
+                ne_ = mk_expr EX2_MDATA uint 0 r1 get gExB ulong id get gExC ulong id uint 0
+                if eq ne_ ERR_U32
+                  ret ERR_U32
+                end
+                put tmRes rsp ne_
+              end
+              rsp = add rsp 1
+            end
+          end
+        end
+      end
+      tm_memo_put id dep get tmRes sub rsp 1
     end
   end
   put gErr 0 K_ERR_CAPACITY
@@ -4099,6 +4294,7 @@ fn expr_inst_levels root uint lpOff uint lvOff uint nLp uint to uint
     put gErr 0 K_ERR_CAPACITY
     ret ERR_U32
   end
+  put gTmMemoEpoch 0 add get gTmMemoEpoch 0 1
   for j ulong ulong nLp bound 256
     plid = get gLl add ulong lpOff j
     put lvSubSrc j get gLvA ulong plid
@@ -4109,11 +4305,11 @@ fn expr_inst_levels root uint lpOff uint lvOff uint nLp uint to uint
   rsp = ulong 0
   put tmWkId 0 root
   put tmWkPh 0 uint 0
-  for step ulong 200000
+  for step ulong 2000000
     if eq sp 0
       ret get tmRes 0
     end
-    if ge rsp 8192
+    if ge rsp 65536
       put gErr 0 K_ERR_CAPACITY
       ret ERR_U32
     end
@@ -4171,33 +4367,27 @@ fn expr_inst_levels root uint lpOff uint lvOff uint nLp uint to uint
             put tmRes rsp id
             rsp = add rsp 1
           else
-            if ge add sp 4 8192
-              put gErr 0 K_ERR_CAPACITY
-              ret ERR_U32
-            end
-            put tmWkId sp id
-            put tmWkPh sp uint 1
-            sp = add sp 1
-            if eq k EX2_APP
-              put tmWkId sp get gExB ulong id
-              put tmWkPh sp uint 0
-              sp = add sp 1
-              put tmWkId sp get gExA ulong id
-              put tmWkPh sp uint 0
-              sp = add sp 1
+            mv = tm_memo_get id uint 0
+            if ne mv ERR_U32
+              put tmRes rsp mv
+              rsp = add rsp 1
             else
-              if or eq k EX2_LAM eq k EX2_FORALL
-                put tmWkId sp get gExC ulong id
-                put tmWkPh sp uint 0
-                sp = add sp 1
+              if ge add sp 4 65536
+                put gErr 0 K_ERR_CAPACITY
+                ret ERR_U32
+              end
+              put tmWkId sp id
+              put tmWkPh sp uint 1
+              sp = add sp 1
+              if eq k EX2_APP
                 put tmWkId sp get gExB ulong id
                 put tmWkPh sp uint 0
                 sp = add sp 1
+                put tmWkId sp get gExA ulong id
+                put tmWkPh sp uint 0
+                sp = add sp 1
               else
-                if eq k EX2_LET
-                  put tmWkId sp get gExD ulong id
-                  put tmWkPh sp uint 0
-                  sp = add sp 1
+                if or eq k EX2_LAM eq k EX2_FORALL
                   put tmWkId sp get gExC ulong id
                   put tmWkPh sp uint 0
                   sp = add sp 1
@@ -4205,19 +4395,31 @@ fn expr_inst_levels root uint lpOff uint lvOff uint nLp uint to uint
                   put tmWkPh sp uint 0
                   sp = add sp 1
                 else
-                  if eq k EX2_MDATA
-                    put tmWkId sp get gExA ulong id
+                  if eq k EX2_LET
+                    put tmWkId sp get gExD ulong id
+                    put tmWkPh sp uint 0
+                    sp = add sp 1
+                    put tmWkId sp get gExC ulong id
+                    put tmWkPh sp uint 0
+                    sp = add sp 1
+                    put tmWkId sp get gExB ulong id
                     put tmWkPh sp uint 0
                     sp = add sp 1
                   else
-                    if eq k EX2_PROJ
-                      put tmWkId sp get gExC ulong id
+                    if eq k EX2_MDATA
+                      put tmWkId sp get gExA ulong id
                       put tmWkPh sp uint 0
                       sp = add sp 1
                     else
-                      put tmRes rsp id
-                      rsp = add rsp 1
-                      sp = sub sp 1
+                      if eq k EX2_PROJ
+                        put tmWkId sp get gExC ulong id
+                        put tmWkPh sp uint 0
+                        sp = add sp 1
+                      else
+                        put tmRes rsp id
+                        rsp = add rsp 1
+                        sp = sub sp 1
+                      end
                     end
                   end
                 end
@@ -4232,11 +4434,15 @@ fn expr_inst_levels root uint lpOff uint lvOff uint nLp uint to uint
         r2 = get tmRes rsp
         rsp = sub rsp 1
         r1 = get tmRes rsp
-        ne_ = mk_expr EX2_APP uint 0 r1 r2 uint 0 uint 0
-        if eq ne_ ERR_U32
-          ret ERR_U32
+        if and eq r1 get gExA ulong id eq r2 get gExB ulong id
+          put tmRes rsp id
+        else
+          ne_ = mk_expr EX2_APP uint 0 r1 r2 uint 0 uint 0
+          if eq ne_ ERR_U32
+            ret ERR_U32
+          end
+          put tmRes rsp ne_
         end
-        put tmRes rsp ne_
         rsp = add rsp 1
       else
         if or eq k EX2_LAM eq k EX2_FORALL
@@ -4244,11 +4450,15 @@ fn expr_inst_levels root uint lpOff uint lvOff uint nLp uint to uint
           r2 = get tmRes rsp
           rsp = sub rsp 1
           r1 = get tmRes rsp
-          ne_ = mk_expr k get gExFlags ulong id get gExA ulong id r1 r2 uint 0
-          if eq ne_ ERR_U32
-            ret ERR_U32
+          if and eq r1 get gExB ulong id eq r2 get gExC ulong id
+            put tmRes rsp id
+          else
+            ne_ = mk_expr k get gExFlags ulong id get gExA ulong id r1 r2 uint 0
+            if eq ne_ ERR_U32
+              ret ERR_U32
+            end
+            put tmRes rsp ne_
           end
-          put tmRes rsp ne_
           rsp = add rsp 1
         else
           if eq k EX2_LET
@@ -4258,35 +4468,48 @@ fn expr_inst_levels root uint lpOff uint lvOff uint nLp uint to uint
             r2 = get tmRes rsp
             rsp = sub rsp 1
             r1 = get tmRes rsp
-            ne_ = mk_expr EX2_LET get gExFlags ulong id get gExA ulong id r1 r2 r3
-            if eq ne_ ERR_U32
-              ret ERR_U32
+            if and eq r1 get gExB ulong id and eq r2 get gExC ulong id eq r3 get gExD ulong id
+              put tmRes rsp id
+            else
+              ne_ = mk_expr EX2_LET get gExFlags ulong id get gExA ulong id r1 r2 r3
+              if eq ne_ ERR_U32
+                ret ERR_U32
+              end
+              put tmRes rsp ne_
             end
-            put tmRes rsp ne_
             rsp = add rsp 1
           else
             if eq k EX2_PROJ
               rsp = sub rsp 1
               r1 = get tmRes rsp
-              ne_ = mk_expr EX2_PROJ uint 0 get gExA ulong id get gExB ulong id r1 uint 0
-              if eq ne_ ERR_U32
-                ret ERR_U32
+              if eq r1 get gExC ulong id
+                put tmRes rsp id
+              else
+                ne_ = mk_expr EX2_PROJ uint 0 get gExA ulong id get gExB ulong id r1 uint 0
+                if eq ne_ ERR_U32
+                  ret ERR_U32
+                end
+                put tmRes rsp ne_
               end
-              put tmRes rsp ne_
               rsp = add rsp 1
             else
               rsp = sub rsp 1
               r1 = get tmRes rsp
-              ne_ = mk_expr EX2_MDATA uint 0 r1 get gExB ulong id get gExC ulong id uint 0
-              if eq ne_ ERR_U32
-                ret ERR_U32
+              if eq r1 get gExA ulong id
+                put tmRes rsp id
+              else
+                ne_ = mk_expr EX2_MDATA uint 0 r1 get gExB ulong id get gExC ulong id uint 0
+                if eq ne_ ERR_U32
+                  ret ERR_U32
+                end
+                put tmRes rsp ne_
               end
-              put tmRes rsp ne_
               rsp = add rsp 1
             end
           end
         end
       end
+      tm_memo_put id uint 0 get tmRes sub rsp 1
     end
   end
   put gErr 0 K_ERR_CAPACITY
@@ -4300,6 +4523,29 @@ fn mk_nat_lit_from_bn id ulong to uint
     ret ERR_U32
   end
   blen = get bnTmpByteLen 0
+  h = mul blen ulong 2654435761
+  for i ulong blen bound 8192
+    h = xor mul h ulong 1099511628211 ulong get bnTmpBytes i
+  end
+  sl = and h ulong 65535
+  ep = get gHcEpoch 0
+  if eq get gNlEp sl ep
+    cid = get gNlId sl
+    clen = ulong get gExB ulong cid
+    if eq clen blen
+      coff = ulong get gExA ulong cid
+      same = ulong 1
+      for i ulong blen bound 8192
+        if ne get gBlob add coff i get bnTmpBytes i
+          same = 0
+          break
+        end
+      end
+      if eq same 1
+        ret cid
+      end
+    end
+  end
   off = get gRtBlobs 0
   rc = ensure_blob_cap add off blen
   if ne rc K_OK
@@ -4310,43 +4556,42 @@ fn mk_nat_lit_from_bn id ulong to uint
     put gBlob add off i get bnTmpBytes i
   end
   put gRtBlobs 0 add off blen
-  ret mk_expr EX2_NAT_LIT uint 0 uint off uint blen uint 0 uint 0
+  nid = mk_expr EX2_NAT_LIT uint 0 uint off uint blen uint 0 uint 0
+  if ne nid ERR_U32
+    put gNlEp sl ep
+    put gNlId sl nid
+  end
+  ret nid
 end
 
 fn expr_mentions_const root uint nm uint to ulong
+  ep = add get gVisEpoch 0 1
+  put gVisEpoch 0 ep
   sp = ulong 1
   put tmWkId 0 root
-  while gt sp 0 bound 200000
+  while gt sp 0 bound 10000000
     sp = sub sp 1
     id = get tmWkId sp
-    k = get gExKind ulong id
-    if eq k EX2_CONST
-      if eq name_eq get gExA ulong id nm 1
-        ret 1
-      end
-    else
-      if eq k EX2_APP
-        if ge add sp 2 8192
-          put gErr 0 K_ERR_CAPACITY
-          ret 2
+    if ne get gExVisEpoch ulong id ep
+      put gExVisEpoch ulong id ep
+      k = get gExKind ulong id
+      if eq k EX2_CONST
+        if eq name_eq get gExA ulong id nm 1
+          ret 1
         end
-        put tmWkId sp get gExA ulong id
-        sp = add sp 1
-        put tmWkId sp get gExB ulong id
-        sp = add sp 1
       else
-        if or eq k EX2_LAM eq k EX2_FORALL
-          if ge add sp 2 8192
+        if eq k EX2_APP
+          if ge add sp 2 65536
             put gErr 0 K_ERR_CAPACITY
             ret 2
           end
+          put tmWkId sp get gExA ulong id
+          sp = add sp 1
           put tmWkId sp get gExB ulong id
           sp = add sp 1
-          put tmWkId sp get gExC ulong id
-          sp = add sp 1
         else
-          if eq k EX2_LET
-            if ge add sp 3 8192
+          if or eq k EX2_LAM eq k EX2_FORALL
+            if ge add sp 2 65536
               put gErr 0 K_ERR_CAPACITY
               ret 2
             end
@@ -4354,24 +4599,35 @@ fn expr_mentions_const root uint nm uint to ulong
             sp = add sp 1
             put tmWkId sp get gExC ulong id
             sp = add sp 1
-            put tmWkId sp get gExD ulong id
-            sp = add sp 1
           else
-            if eq k EX2_PROJ
-              if ge add sp 1 8192
+            if eq k EX2_LET
+              if ge add sp 3 65536
                 put gErr 0 K_ERR_CAPACITY
                 ret 2
               end
+              put tmWkId sp get gExB ulong id
+              sp = add sp 1
               put tmWkId sp get gExC ulong id
               sp = add sp 1
+              put tmWkId sp get gExD ulong id
+              sp = add sp 1
             else
-              if eq k EX2_MDATA
-                if ge add sp 1 8192
+              if eq k EX2_PROJ
+                if ge add sp 1 65536
                   put gErr 0 K_ERR_CAPACITY
                   ret 2
                 end
-                put tmWkId sp get gExA ulong id
+                put tmWkId sp get gExC ulong id
                 sp = add sp 1
+              else
+                if eq k EX2_MDATA
+                  if ge add sp 1 65536
+                    put gErr 0 K_ERR_CAPACITY
+                    ret 2
+                  end
+                  put tmWkId sp get gExA ulong id
+                  sp = add sp 1
+                end
               end
             end
           end
@@ -4383,39 +4639,33 @@ fn expr_mentions_const root uint nm uint to ulong
 end
 
 fn expr_mentions_fvar root uint fid uint to ulong
+  ep = add get gVisEpoch 0 1
+  put gVisEpoch 0 ep
   sp = ulong 1
   put tmWkId 0 root
-  while gt sp 0 bound 200000
+  while gt sp 0 bound 10000000
     sp = sub sp 1
     id = get tmWkId sp
-    k = get gExKind ulong id
-    if eq k EX2_FVAR
-      if eq get gExA ulong id fid
-        ret 1
-      end
-    else
-      if eq k EX2_APP
-        if ge add sp 2 8192
-          put gErr 0 K_ERR_CAPACITY
-          ret 2
+    if ne get gExVisEpoch ulong id ep
+      put gExVisEpoch ulong id ep
+      k = get gExKind ulong id
+      if eq k EX2_FVAR
+        if eq get gExA ulong id fid
+          ret 1
         end
-        put tmWkId sp get gExA ulong id
-        sp = add sp 1
-        put tmWkId sp get gExB ulong id
-        sp = add sp 1
       else
-        if or eq k EX2_LAM eq k EX2_FORALL
-          if ge add sp 2 8192
+        if eq k EX2_APP
+          if ge add sp 2 65536
             put gErr 0 K_ERR_CAPACITY
             ret 2
           end
+          put tmWkId sp get gExA ulong id
+          sp = add sp 1
           put tmWkId sp get gExB ulong id
           sp = add sp 1
-          put tmWkId sp get gExC ulong id
-          sp = add sp 1
         else
-          if eq k EX2_LET
-            if ge add sp 3 8192
+          if or eq k EX2_LAM eq k EX2_FORALL
+            if ge add sp 2 65536
               put gErr 0 K_ERR_CAPACITY
               ret 2
             end
@@ -4423,24 +4673,35 @@ fn expr_mentions_fvar root uint fid uint to ulong
             sp = add sp 1
             put tmWkId sp get gExC ulong id
             sp = add sp 1
-            put tmWkId sp get gExD ulong id
-            sp = add sp 1
           else
-            if eq k EX2_PROJ
-              if ge add sp 1 8192
+            if eq k EX2_LET
+              if ge add sp 3 65536
                 put gErr 0 K_ERR_CAPACITY
                 ret 2
               end
+              put tmWkId sp get gExB ulong id
+              sp = add sp 1
               put tmWkId sp get gExC ulong id
               sp = add sp 1
+              put tmWkId sp get gExD ulong id
+              sp = add sp 1
             else
-              if eq k EX2_MDATA
-                if ge add sp 1 8192
+              if eq k EX2_PROJ
+                if ge add sp 1 65536
                   put gErr 0 K_ERR_CAPACITY
                   ret 2
                 end
-                put tmWkId sp get gExA ulong id
+                put tmWkId sp get gExC ulong id
                 sp = add sp 1
+              else
+                if eq k EX2_MDATA
+                  if ge add sp 1 65536
+                    put gErr 0 K_ERR_CAPACITY
+                    ret 2
+                  end
+                  put tmWkId sp get gExA ulong id
+                  sp = add sp 1
+                end
               end
             end
           end
@@ -4452,11 +4713,13 @@ fn expr_mentions_fvar root uint fid uint to ulong
 end
 
 fn find_ind_ctor ii ulong cidx uint to ulong
-  cc = get gCtorCount 0
-  for i ulong cc bound 1000000
-    if and eq ulong get gCtorInd i ii eq get gCtorCidx i cidx
-      ret i
+  cur = get gIndCtorHead ii
+  while ne cur ERR_U32 bound 65536
+    ci = ulong cur
+    if eq get gCtorCidx ci cidx
+      ret ci
     end
+    cur = get gCtorNext ci
   end
   ret ulong 0xffffffffffffffff
 end
@@ -4489,22 +4752,50 @@ fn nat_op_code nm uint to uint
   if eq name_is_two_str nm tNmNat tNmBle 1
     ret NAT_OP_BLE
   end
+  if eq name_is_two_str nm tNmNat tNmGcd 1
+    ret NAT_OP_GCD
+  end
   ret uint 0
 end
 
 fn nat_expr_to_bn e uint to ulong
-  k = get gExKind ulong e
-  if eq k EX2_NAT_LIT
-    ret bn_from_blob ulong get gExA ulong e ulong get gExB ulong e
+  cur = unwrap_mdata e
+  succs = ulong 0
+  while eq get gExKind ulong cur EX2_APP bound 1024
+    fn_ = unwrap_mdata get gExA ulong cur
+    if ne get gExKind ulong fn_ EX2_CONST
+      ret BN_ERR_ID
+    end
+    if or eq get curHasNatSucc 0 0 eq name_eq get gExA ulong fn_ get curNatSuccId 0 0
+      ret BN_ERR_ID
+    end
+    succs = add succs 1
+    cur = unwrap_mdata get gExB ulong cur
   end
-  if eq k EX2_CONST
-    if eq get curHasNatZero 0 1
-      if eq name_eq get gExA ulong e get curNatZeroId 0 1
-        ret 0
+  k = get gExKind ulong cur
+  base = BN_ERR_ID
+  if eq k EX2_NAT_LIT
+    base = bn_from_blob ulong get gExA ulong cur ulong get gExB ulong cur
+  else
+    if eq k EX2_CONST
+      if eq get curHasNatZero 0 1
+        if eq name_eq get gExA ulong cur get curNatZeroId 0 1
+          base = 0
+        end
       end
     end
   end
-  ret BN_ERR_ID
+  if eq base BN_ERR_ID
+    ret BN_ERR_ID
+  end
+  if eq succs 0
+    ret base
+  end
+  bs = bn_from_u64 succs
+  if eq bs BN_ERR_ID
+    ret BN_ERR_ID
+  end
+  ret bn_add base bs
 end
 
 fn eval_nat_op op uint ea uint eb uint to uint
@@ -4557,6 +4848,13 @@ fn eval_nat_op op uint ea uint eb uint to uint
       ret ERR_U32
     end
     ret mk_nat_lit_from_bn get bnLastR 0
+  end
+  if eq op NAT_OP_GCD
+    r = bn_gcd ba bb
+    if eq r BN_ERR_ID
+      ret ERR_U32
+    end
+    ret mk_nat_lit_from_bn r
   end
   if or eq get curHasBoolTrue 0 0 eq get curHasBoolFalse 0 0
     ret ERR_U32
@@ -4960,6 +5258,23 @@ fn whnf_try_iota_reduce recC uint ri ulong asp ulong majorW uint to uint
     end
   end
   if eq matched 0
+    if and eq isAux uint 0 and eq get gRecK ri uint 1 and eq nMot 1 and eq nMin 1 and eq nPar 2 eq nIdx 1
+      if and eq get curHasEq 0 1 eq name_eq get gIndNm ii get curEqNameId 0 1
+        eqA = get whArgs sub asp 2
+        eqB = get whArgs sub asp 5
+        if eq expr_struct_eq eqA eqB 1
+          ci0 = find_ind_ctor ii uint 0
+          if ne ci0 ulong 0xffffffffffffffff
+            cidx = 0
+            ci = ci0
+            nFld = 0
+            matched = 1
+          end
+        end
+      end
+    end
+  end
+  if eq matched 0
     if and eq isAux uint 0 and eq nMot 1 and eq get gIndIsProp ii uint 0 and eq get gIndNCtors ii uint 1 and eq get gIndIsRec ii uint 0 eq nIdx 0
       ci0 = find_ind_ctor ii uint 0
       if ne ci0 ulong 0xffffffffffffffff
@@ -5019,170 +5334,353 @@ fn whnf_try_delta_const cExpr uint to uint
   ret expr_inst_levels get gDcVal di2 get gDcLpOff di2 get gExB ulong cExpr get gExC ulong cExpr
 end
 
+fn whnf_cache_get e uint allow ulong to uint
+  ep = get gCtxEpoch 0
+  sl = and xor mul ep ulong 2654435761 xor mul ulong e ulong 2246822519 mul allow ulong 3266489917 WHNF_CACHE_MASK
+  if ne get wcEpoch sl ep
+    ret ERR_U32
+  end
+  if or ne get wcExpr sl e ne ulong get wcAllow sl allow
+    ret ERR_U32
+  end
+  ret get wcRes sl
+end
+
+fn whnf_cache_put e uint allow ulong res uint to void
+  ep = get gCtxEpoch 0
+  sl = and xor mul ep ulong 2654435761 xor mul ulong e ulong 2246822519 mul allow ulong 3266489917 WHNF_CACHE_MASK
+  put wcEpoch sl ep
+  put wcExpr sl e
+  put wcAllow sl uchar allow
+  put wcRes sl res
+end
+
+fn is_struct_rec ri ulong to ulong
+  ii = ulong get gRecInd ri
+  if ne get gIndIsProp ii uint 0
+    ret 0
+  end
+  if ne get gIndNCtors ii uint 1
+    ret 0
+  end
+  if ne get gIndIsRec ii uint 0
+    ret 0
+  end
+  if ne get gIndNIdx ii uint 0
+    ret 0
+  end
+  ret 1
+end
+
+fn is_eq_k_rec ri ulong to ulong
+  if eq get gRecK ri uint 0
+    ret 0
+  end
+  if ne get gRecNPar ri uint 2
+    ret 0
+  end
+  if ne get gRecNMot ri uint 1
+    ret 0
+  end
+  if ne get gRecNMin ri uint 1
+    ret 0
+  end
+  if ne get gRecNIdx ri uint 1
+    ret 0
+  end
+  if eq get curHasEq 0 0
+    ret 0
+  end
+  ii = ulong get gRecInd ri
+  ret name_eq get gIndNm ii get curEqNameId 0
+end
+
+fn k_eq_push_ctor_args a uint b uint to ulong
+  na = ulong 0
+  ha = unwrap_mdata a
+  while eq get gExKind ulong ha EX2_APP bound 256
+    if ge na 256
+      ret 0
+    end
+    put indSpArgs na get gExB ulong ha
+    na = add na 1
+    ha = unwrap_mdata get gExA ulong ha
+  end
+  nb = ulong 0
+  hb = unwrap_mdata b
+  while eq get gExKind ulong hb EX2_APP bound 256
+    if ge nb 256
+      ret 0
+    end
+    put indRetArgs nb get gExB ulong hb
+    nb = add nb 1
+    hb = unwrap_mdata get gExA ulong hb
+  end
+  if or eq na 0 or ne na nb or ne get gExKind ulong ha EX2_CONST ne get gExKind ulong hb EX2_CONST
+    ret 0
+  end
+  if or eq name_eq get gExA ulong ha get gExA ulong hb 0 ne get gExC ulong ha get gExC ulong hb
+    ret 0
+  end
+  di = env_lookup get gExA ulong ha
+  if eq di ulong 0xffffffffffffffff
+    ret 0
+  end
+  if ne get gDcKind di DECL_CTOR
+    ret 0
+  end
+  lc = ulong get gExC ulong ha
+  oa = ulong get gExB ulong ha
+  ob = ulong get gExB ulong hb
+  for j ulong lc bound 256
+    if eq lvl_struct_eq get gLl add oa j get gLl add ob j 0
+      ret 0
+    end
+  end
+  sp = get kEqSp 0
+  if ge add sp na 4096
+    ret 0
+  end
+  for j ulong na bound 256
+    put kEqA add sp j get indSpArgs j
+    put kEqB add sp j get indRetArgs j
+  end
+  put kEqSp 0 add sp na
+  ret 1
+end
+
 note WHNF: iterative frame-stack WHNF (beta, zeta, delta, proj, iota, Quot, Nat-lit; zero recursion)
 fn whnf_ex root uint allowDelta ulong to uint
+  wc0 = whnf_cache_get root allowDelta
+  if ne wc0 ERR_U32
+    ret wc0
+  end
   e = root
   asp = ulong 0
   base = ulong 0
   fsp = ulong 0
+  put kEqSp 0 0
   curAllow = allowDelta
-  for step ulong WHNF_BUDGET bound 100001
-    k = get gExKind ulong e
-    if eq k EX2_MDATA
-      e = get gExA ulong e
-      continue
-    end
-    if eq k EX2_APP
-      if ge asp 2048
-        put gErr 0 K_ERR_CAPACITY
-        ret ERR_U32
-      end
-      put whArgs asp get gExB ulong e
-      asp = add asp 1
-      e = get gExA ulong e
-      continue
-    end
-    if eq k EX2_LAM
-      if gt asp base
-        asp = sub asp 1
-        arg = get whArgs asp
-        e = expr_inst_bvar get gExC ulong e uint 0 arg
-        if eq e ERR_U32
-          ret ERR_U32
-        end
+  fromCache = ulong 0
+  for step ulong WHNF_BUDGET bound 100000001
+    if eq fromCache 1
+      fromCache = 0
+    else
+      k = get gExKind ulong e
+      if eq k EX2_MDATA
+        e = get gExA ulong e
         continue
       end
-    end
-    if eq k EX2_LET
-      e = expr_inst_bvar get gExD ulong e uint 0 get gExC ulong e
-      if eq e ERR_U32
-        ret ERR_U32
+      if eq k EX2_APP
+        if ge asp 65536
+          put gErr 0 K_ERR_CAPACITY
+          ret ERR_U32
+        end
+        put whArgs asp get gExB ulong e
+        asp = add asp 1
+        e = get gExA ulong e
+        continue
       end
-      continue
-    end
-    if eq k EX2_FVAR
-      fid = ulong get gExA ulong e
-      if lt fid get gCtxLen 0
-        if eq get gCtxHasVal fid uint 1
-          e = get gCtxVal fid
-          continue
-        end
-      end
-    end
-    if eq k EX2_PROJ
-      if ge fsp 256
-        put gErr 0 K_ERR_CAPACITY
-        ret ERR_U32
-      end
-      put whFrKind fsp WH_FR_PROJ
-      put whFrBase fsp asp
-      put whFrA fsp get gExA ulong e
-      put whFrB fsp get gExB ulong e
-      put whFrC fsp uint base
-      put whFrAllow fsp curAllow
-      fsp = add fsp 1
-      base = asp
-      curAllow = 1
-      e = get gExC ulong e
-      continue
-    end
-    if eq k EX2_CONST
-      nm = get gExA ulong e
-      nArgs = sub asp base
-      di = env_lookup nm
-      if ne di ulong 0xffffffffffffffff
-        dk = get gDcKind di
-        if eq dk DECL_REC
-          ri = ulong get gDcMetaIdx di
-          needA = add add add ulong get gRecNPar ri ulong get gRecNMot ri ulong get gRecNMin ri add ulong get gRecNIdx ri 1
-          if ge nArgs needA
-            if ge fsp 256
-              put gErr 0 K_ERR_CAPACITY
-              ret ERR_U32
-            end
-            majIdx = sub needA 1
-            put whFrKind fsp WH_FR_IOTA
-            put whFrBase fsp asp
-            put whFrA fsp e
-            put whFrB fsp uint base
-            put whFrC fsp uint ri
-            put whFrAllow fsp curAllow
-            fsp = add fsp 1
-            e = get whArgs sub sub asp 1 majIdx
-            base = asp
-            curAllow = 1
-            continue
-          end
-        end
-        if eq get curHasQuotLift 0 1
-          if and eq name_eq nm get curQuotLiftId 0 1 ge nArgs 6
-            if ge fsp 256
-              put gErr 0 K_ERR_CAPACITY
-              ret ERR_U32
-            end
-            put whFrKind fsp WH_FR_QUOT
-            put whFrBase fsp asp
-            put whFrA fsp e
-            put whFrB fsp uint base
-            put whFrC fsp uint 0
-            put whFrAllow fsp curAllow
-            fsp = add fsp 1
-            e = get whArgs sub asp 6
-            base = asp
-            curAllow = 1
-            continue
-          end
-        end
-        if eq get curHasNatSucc 0 1
-          if and eq name_eq nm get curNatSuccId 0 1 ge nArgs 1
-            if ge fsp 256
-              put gErr 0 K_ERR_CAPACITY
-              ret ERR_U32
-            end
-            put whFrKind fsp WH_FR_NAT1
-            put whFrBase fsp asp
-            put whFrA fsp e
-            put whFrB fsp uint base
-            put whFrC fsp uint 0
-            put whFrAllow fsp curAllow
-            fsp = add fsp 1
-            e = get whArgs sub asp 1
-            base = asp
-            curAllow = 1
-            continue
-          end
-        end
-        nop = nat_op_code nm
-        if and gt nop uint 0 ge nArgs 2
-          if ge fsp 256
-            put gErr 0 K_ERR_CAPACITY
-            ret ERR_U32
-          end
-          put whFrKind fsp WH_FR_NAT2_A
-          put whFrBase fsp asp
-          put whFrA fsp e
-          put whFrB fsp uint base
-          put whFrC fsp nop
-          put whFrAllow fsp curAllow
-          fsp = add fsp 1
-          e = get whArgs sub asp 1
-          base = asp
-          curAllow = 1
-          continue
-        end
-        if and eq curAllow 1 eq dk DECL_DEF
-          e = expr_inst_levels get gDcVal di get gDcLpOff di get gExB ulong e get gExC ulong e
+      if eq k EX2_LAM
+        if gt asp base
+          asp = sub asp 1
+          arg = get whArgs asp
+          e = expr_inst_bvar get gExC ulong e uint 0 arg
           if eq e ERR_U32
             ret ERR_U32
           end
           continue
         end
       end
+      if eq k EX2_LET
+        e = expr_inst_bvar get gExD ulong e uint 0 get gExC ulong e
+        if eq e ERR_U32
+          ret ERR_U32
+        end
+        continue
+      end
+      if eq k EX2_FVAR
+        fid = ulong get gExA ulong e
+        if lt fid get gCtxLen 0
+          if eq get gCtxHasVal fid uint 1
+            e = get gCtxVal fid
+            continue
+          end
+        end
+      end
+      if eq k EX2_PROJ
+        if ge fsp 16384
+          put gErr 0 K_ERR_CAPACITY
+          ret ERR_U32
+        end
+        put whFrKind fsp WH_FR_PROJ
+        put whFrBase fsp asp
+        put whFrA fsp get gExA ulong e
+        put whFrB fsp get gExB ulong e
+        put whFrC fsp uint base
+        subE = get gExC ulong e
+        put whFrRoot fsp subE
+        base = asp
+        if eq name_is_root_str get gExA ulong e tNmProd 0
+          put whFrAllow fsp or curAllow 2
+          curAllow = 1
+        else
+          put whFrAllow fsp or curAllow shl curAllow 1
+        end
+        fsp = add fsp 1
+        wc = whnf_cache_get subE curAllow
+        if ne wc ERR_U32
+          e = wc
+          fromCache = 1
+        else
+          e = subE
+        end
+        continue
+      end
+      if eq k EX2_CONST
+        nm = get gExA ulong e
+        nArgs = sub asp base
+        di = env_lookup nm
+        if ne di ulong 0xffffffffffffffff
+          dk = get gDcKind di
+          if eq dk DECL_REC
+            ri = ulong get gDcMetaIdx di
+            needA = add add add ulong get gRecNPar ri ulong get gRecNMot ri ulong get gRecNMin ri add ulong get gRecNIdx ri 1
+            if ge nArgs needA
+              if ge fsp 16384
+                put gErr 0 K_ERR_CAPACITY
+                ret ERR_U32
+              end
+              majIdx = sub needA 1
+              put whFrKind fsp WH_FR_IOTA
+              put whFrBase fsp asp
+              put whFrA fsp e
+              put whFrB fsp uint base
+              put whFrC fsp uint ri
+              subE = get whArgs sub sub asp 1 majIdx
+              put whFrRoot fsp subE
+              base = asp
+              if eq is_struct_rec ri 0
+                put whFrAllow fsp or curAllow 2
+                curAllow = 1
+              else
+                put whFrAllow fsp or curAllow shl curAllow 1
+              end
+              fsp = add fsp 1
+              wc = whnf_cache_get subE curAllow
+              if ne wc ERR_U32
+                e = wc
+                fromCache = 1
+              else
+                e = subE
+              end
+              continue
+            end
+          end
+          if eq get curHasQuotLift 0 1
+            if and eq name_eq nm get curQuotLiftId 0 1 ge nArgs 6
+              if ge fsp 16384
+                put gErr 0 K_ERR_CAPACITY
+                ret ERR_U32
+              end
+              put whFrKind fsp WH_FR_QUOT
+              put whFrBase fsp asp
+              put whFrA fsp e
+              put whFrB fsp uint base
+              put whFrC fsp uint 0
+              put whFrAllow fsp or curAllow 2
+              subE = get whArgs sub asp 6
+              put whFrRoot fsp subE
+              fsp = add fsp 1
+              wc = whnf_cache_get subE 1
+              if ne wc ERR_U32
+                e = wc
+                fromCache = 1
+              else
+                e = subE
+              end
+              base = asp
+              curAllow = 1
+              continue
+            end
+          end
+          if eq curAllow 1
+            if eq get curHasNatSucc 0 1
+              if and eq name_eq nm get curNatSuccId 0 1 ge nArgs 1
+                allowN1 = ulong 1
+                if ge fsp 512
+                  if eq get whFrKind sub fsp 512 WH_FR_NAT1
+                    allowN1 = 0
+                  end
+                end
+                if eq allowN1 1
+                  if ge fsp 16384
+                    put gErr 0 K_ERR_CAPACITY
+                    ret ERR_U32
+                  end
+                  put whFrKind fsp WH_FR_NAT1
+                  put whFrBase fsp asp
+                  put whFrA fsp e
+                  put whFrB fsp uint base
+                  put whFrC fsp uint 0
+                  put whFrAllow fsp or curAllow 2
+                  subE = get whArgs sub asp 1
+                  put whFrRoot fsp subE
+                  fsp = add fsp 1
+                  wc = whnf_cache_get subE 1
+                  if ne wc ERR_U32
+                    e = wc
+                    fromCache = 1
+                  else
+                    e = subE
+                  end
+                  base = asp
+                  curAllow = 1
+                  continue
+                end
+              end
+            end
+            nop = nat_op_code nm
+            if and gt nop uint 0 ge nArgs 2
+              if ge fsp 16384
+                put gErr 0 K_ERR_CAPACITY
+                ret ERR_U32
+              end
+              put whFrKind fsp WH_FR_NAT2_A
+              put whFrBase fsp asp
+              put whFrA fsp e
+              put whFrB fsp uint base
+              put whFrC fsp nop
+              put whFrAllow fsp or curAllow 2
+              subE = get whArgs sub asp 1
+              put whFrRoot fsp subE
+              fsp = add fsp 1
+              wc = whnf_cache_get subE 1
+              if ne wc ERR_U32
+                e = wc
+                fromCache = 1
+              else
+                e = subE
+              end
+              base = asp
+              curAllow = 1
+              continue
+            end
+          end
+          if and eq curAllow 1 eq dk DECL_DEF
+            e = expr_inst_levels get gDcVal di get gDcLpOff di get gExB ulong e get gExC ulong e
+            if eq e ERR_U32
+              ret ERR_U32
+            end
+            continue
+          end
+        end
+      end
     end
     note No local reduction possible: rebuild current spine and unwind frame stack
     unw = ulong 1
-    while eq unw 1 bound 257
-      while gt asp base bound 2048
+    while eq unw 1 bound 16385
+      while gt asp base bound 65536
         asp = sub asp 1
         e = mk_expr EX2_APP uint 0 e get whArgs asp uint 0 uint 0
         if eq e ERR_U32
@@ -5190,6 +5688,7 @@ fn whnf_ex root uint allowDelta ulong to uint
         end
       end
       if eq fsp 0
+        whnf_cache_put root allowDelta e
         ret e
       end
       fsp = sub fsp 1
@@ -5198,7 +5697,8 @@ fn whnf_ex root uint allowDelta ulong to uint
       fA = get whFrA fsp
       fB = get whFrB fsp
       fC = get whFrC fsp
-      fAllow = get whFrAllow fsp
+      fAllow = and get whFrAllow fsp 1
+      whnf_cache_put get whFrRoot fsp shr get whFrAllow fsp 1 e
       if eq fk WH_FR_PROJ
         asp = fBase
         base = ulong fC
@@ -5253,6 +5753,108 @@ fn whnf_ex root uint allowDelta ulong to uint
           ret ERR_U32
         end
         put whArgs sub asp needA e
+        if eq is_eq_k_rec ri 1
+          kb0 = get kEqSp 0
+          if lt kb0 4096
+            put kEqA kb0 get whArgs sub asp 2
+            put kEqB kb0 get whArgs sub asp 5
+            put kEqSp 0 add kb0 1
+            put whFrKind fsp WH_FR_K_A
+            put whFrBase fsp asp
+            put whFrA fsp fA
+            put whFrB fsp fB
+            put whFrC fsp fC
+            put whFrKBase fsp kb0
+            put whFrAllow fsp or curAllow 2
+            subE = get kEqA kb0
+            put whFrRoot fsp subE
+            fsp = add fsp 1
+            wc = whnf_cache_get subE 1
+            if ne wc ERR_U32
+              e = wc
+              fromCache = 1
+            else
+              e = subE
+            end
+            base = asp
+            curAllow = 1
+            unw = 0
+            continue
+          end
+        end
+        e = fA
+        continue
+      end
+      if eq fk WH_FR_K_A
+        asp = fBase
+        base = ulong fB
+        curAllow = fAllow
+        kb0 = get whFrKBase fsp
+        ksp = sub get kEqSp 0 1
+        put whFrKind fsp WH_FR_K_B
+        put whFrBase fsp asp
+        put whFrA fsp fA
+        put whFrB fsp fB
+        put whFrC fsp fC
+        put whFrK fsp e
+        put whFrKBase fsp kb0
+        put whFrAllow fsp or curAllow 2
+        subE = get kEqB ksp
+        put whFrRoot fsp subE
+        fsp = add fsp 1
+        wc = whnf_cache_get subE 1
+        if ne wc ERR_U32
+          e = wc
+          fromCache = 1
+        else
+          e = subE
+        end
+        base = asp
+        curAllow = 1
+        unw = 0
+        continue
+      end
+      if eq fk WH_FR_K_B
+        asp = fBase
+        base = ulong fB
+        curAllow = fAllow
+        kb0 = get whFrKBase fsp
+        put kEqSp 0 sub get kEqSp 0 1
+        keqOk = expr_struct_eq get whFrK fsp e
+        if eq keqOk 0
+          keqOk = k_eq_push_ctor_args get whFrK fsp e
+        end
+        if eq keqOk 1
+          if eq get kEqSp 0 kb0
+            e = get whArgs sub asp 4
+            asp = sub asp 6
+            unw = 0
+            continue
+          end
+          ksp = sub get kEqSp 0 1
+          put whFrKind fsp WH_FR_K_A
+          put whFrBase fsp asp
+          put whFrA fsp fA
+          put whFrB fsp fB
+          put whFrC fsp fC
+          put whFrKBase fsp kb0
+          put whFrAllow fsp or curAllow 2
+          subE = get kEqA ksp
+          put whFrRoot fsp subE
+          fsp = add fsp 1
+          wc = whnf_cache_get subE 1
+          if ne wc ERR_U32
+            e = wc
+            fromCache = 1
+          else
+            e = subE
+          end
+          base = asp
+          curAllow = 1
+          unw = 0
+          continue
+        end
+        put kEqSp 0 kb0
         e = fA
         continue
       end
@@ -5294,9 +5896,17 @@ fn whnf_ex root uint allowDelta ulong to uint
           put whFrA fsp fA
           put whFrB fsp fB
           put whFrC fsp fC
-          put whFrAllow fsp curAllow
+          put whFrAllow fsp or curAllow 2
+          subE = get whArgs sub asp 2
+          put whFrRoot fsp subE
           fsp = add fsp 1
-          e = get whArgs sub asp 2
+          wc = whnf_cache_get subE 1
+          if ne wc ERR_U32
+            e = wc
+            fromCache = 1
+          else
+            e = subE
+          end
           base = asp
           curAllow = 1
           unw = 0
@@ -5386,11 +5996,11 @@ end
 fn delta_unfold_head e uint to uint
   cur = e
   asp = ulong 0
-  while eq get gExKind ulong cur EX2_APP bound 1024
-    if ge asp 1024
+  while eq get gExKind ulong cur EX2_APP bound 512
+    if ge asp 512
       ret ERR_U32
     end
-    put whArgs asp get gExB ulong cur
+    put sEtaArgs asp get gExB ulong cur
     asp = add asp 1
     cur = unwrap_mdata get gExA ulong cur
   end
@@ -5404,13 +6014,42 @@ fn delta_unfold_head e uint to uint
   if ne get gDcKind di DECL_DEF
     ret ERR_U32
   end
+  nop = nat_op_code get gExA ulong cur
+  if and gt nop uint 0 ge asp 2
+    ea = whnf_ex get sEtaArgs sub asp 1 1
+    if eq ea ERR_U32
+      ret ERR_U32
+    end
+    if ne nat_expr_to_bn ea BN_ERR_ID
+      eb = whnf_ex get sEtaArgs sub asp 2 1
+      if eq eb ERR_U32
+        ret ERR_U32
+      end
+      nr = eval_nat_op nop ea eb
+      if ne nr ERR_U32
+        asp = sub asp 2
+        hd = nr
+        while gt asp 0 bound 512
+          asp = sub asp 1
+          hd = mk_expr EX2_APP uint 0 hd get sEtaArgs asp uint 0 uint 0
+          if eq hd ERR_U32
+            ret ERR_U32
+          end
+        end
+        ret whnf_ex hd 0
+      end
+      if ne get gErr 0 K_OK
+        ret ERR_U32
+      end
+    end
+  end
   hd = inst_decl_val di cur
   if eq hd ERR_U32
     ret ERR_U32
   end
-  while gt asp 0 bound 1024
+  while gt asp 0 bound 512
     asp = sub asp 1
-    hd = mk_expr EX2_APP uint 0 hd get whArgs asp uint 0 uint 0
+    hd = mk_expr EX2_APP uint 0 hd get sEtaArgs asp uint 0 uint 0
     if eq hd ERR_U32
       ret ERR_U32
     end
@@ -5447,9 +6086,55 @@ fn head_def_decl_idx e uint to ulong
   ret di
 end
 
+fn can_whnf1_head e uint to ulong
+  cur = unwrap_mdata e
+  while eq get gExKind ulong cur EX2_APP bound 1024
+    cur = unwrap_mdata get gExA ulong cur
+  end
+  if eq get gExKind ulong cur EX2_PROJ
+    ret 1
+  end
+  ret 0
+end
+
+fn proj_reduce_head e uint to uint
+  cur = unwrap_mdata e
+  asp = ulong 0
+  while eq get gExKind ulong cur EX2_APP bound 512
+    if ge asp 512
+      ret ERR_U32
+    end
+    put sEtaArgs asp get gExB ulong cur
+    asp = add asp 1
+    cur = unwrap_mdata get gExA ulong cur
+  end
+  if ne get gExKind ulong cur EX2_PROJ
+    ret e
+  end
+  sv = whnf_ex get gExC ulong cur 1
+  if eq sv ERR_U32
+    ret ERR_U32
+  end
+  pr = whnf_try_proj_reduce get gExA ulong cur get gExB ulong cur sv
+  if eq pr ERR_U32
+    if ne get gErr 0 K_OK
+      ret ERR_U32
+    end
+    ret e
+  end
+  while gt asp 0 bound 512
+    asp = sub asp 1
+    pr = mk_expr EX2_APP uint 0 pr get sEtaArgs asp uint 0 uint 0
+    if eq pr ERR_U32
+      ret ERR_U32
+    end
+  end
+  ret whnf_ex pr 0
+end
+
 fn wk_push op uint a uint b uint c uint d uint to ulong
   sp = get wkSp 0
-  if ge sp 8192
+  if ge sp 65536
     put gErr 0 K_ERR_CAPACITY
     ret K_ERR_CAPACITY
   end
@@ -5464,7 +6149,7 @@ end
 
 fn res_push v uint to ulong
   sp = get dttResSp 0
-  if ge sp 8192
+  if ge sp 65536
     put gErr 0 K_ERR_CAPACITY
     ret K_ERR_CAPACITY
   end
@@ -5481,7 +6166,7 @@ end
 
 fn ctx_push ty uint hasVal uint val uint to uint
   cl = get gCtxLen 0
-  if ge cl 2048
+  if ge cl 8192
     put gErr 0 K_ERR_CAPACITY
     ret ERR_U32
   end
@@ -5529,7 +6214,144 @@ fn defeq_cache_put a uint b uint res uint to void
   put dcRes sl uchar and res 1
 end
 
+fn expr_struct_eq ra uint rb uint to ulong
+  sp = ulong 1
+  put eqStkA 0 ra
+  put eqStkB 0 rb
+  for step ulong 4096
+    if eq sp 0
+      ret 1
+    end
+    sp = sub sp 1
+    a = unwrap_mdata get eqStkA sp
+    b = unwrap_mdata get eqStkB sp
+    if eq a b
+      continue
+    end
+    ka = get gExKind ulong a
+    if ne ka get gExKind ulong b
+      ret 0
+    end
+    if or eq ka EX2_BVAR eq ka EX2_FVAR
+      if ne get gExA ulong a get gExA ulong b
+        ret 0
+      end
+      continue
+    end
+    if eq ka EX2_SORT
+      if eq lvl_struct_eq get gExA ulong a get gExA ulong b 0
+        ret 0
+      end
+      continue
+    end
+    if or eq ka EX2_NAT_LIT eq ka EX2_STR_LIT
+      if eq nat_lit_eq a b 0
+        ret 0
+      end
+      continue
+    end
+    if eq ka EX2_CONST
+      if eq name_eq get gExA ulong a get gExA ulong b 0
+        ret 0
+      end
+      lc = ulong get gExC ulong a
+      if ne lc ulong get gExC ulong b
+        ret 0
+      end
+      oa = ulong get gExB ulong a
+      ob = ulong get gExB ulong b
+      for j ulong lc bound 256
+        if eq lvl_struct_eq get gLl add oa j get gLl add ob j 0
+          ret 0
+        end
+      end
+      continue
+    end
+    if eq ka EX2_PROJ
+      if or eq name_eq get gExA ulong a get gExA ulong b 0 ne get gExB ulong a get gExB ulong b
+        ret 0
+      end
+      if ge add sp 1 1024
+        ret 0
+      end
+      put eqStkA sp get gExC ulong a
+      put eqStkB sp get gExC ulong b
+      sp = add sp 1
+      continue
+    end
+    if eq ka EX2_APP
+      if ge add sp 2 1024
+        ret 0
+      end
+      put eqStkA sp get gExA ulong a
+      put eqStkB sp get gExA ulong b
+      sp = add sp 1
+      put eqStkA sp get gExB ulong a
+      put eqStkB sp get gExB ulong b
+      sp = add sp 1
+      continue
+    end
+    if or eq ka EX2_LAM eq ka EX2_FORALL
+      if ge add sp 2 1024
+        ret 0
+      end
+      put eqStkA sp get gExB ulong a
+      put eqStkB sp get gExB ulong b
+      sp = add sp 1
+      put eqStkA sp get gExC ulong a
+      put eqStkB sp get gExC ulong b
+      sp = add sp 1
+      continue
+    end
+    if eq ka EX2_LET
+      if ge add sp 3 1024
+        ret 0
+      end
+      put eqStkA sp get gExB ulong a
+      put eqStkB sp get gExB ulong b
+      sp = add sp 1
+      put eqStkA sp get gExC ulong a
+      put eqStkB sp get gExC ulong b
+      sp = add sp 1
+      put eqStkA sp get gExD ulong a
+      put eqStkB sp get gExD ulong b
+      sp = add sp 1
+      continue
+    end
+    ret 0
+  end
+  ret 0
+end
+
+fn infer_cache_slot e uint to ulong
+  ep = get gCtxEpoch 0
+  h = xor mul ep ulong 2654435761 mul ulong e ulong 2246822519
+  ret and h INFER_CACHE_MASK
+end
+
+fn infer_cache_get e uint to uint
+  sl = infer_cache_slot e
+  if ne get icEpoch sl get gCtxEpoch 0
+    ret ERR_U32
+  end
+  if ne get icExpr sl e
+    ret ERR_U32
+  end
+  ret get icTy sl
+end
+
+fn infer_cache_put e uint ty uint to void
+  sl = infer_cache_slot e
+  put icEpoch sl get gCtxEpoch 0
+  put icExpr sl e
+  put icTy sl ty
+end
+
 fn dtt_step_infer e uint to ulong
+  ct = infer_cache_get e
+  if ne ct ERR_U32
+    ret res_push ct
+  end
   k = get gExKind ulong e
   if eq k EX2_BVAR
     put gErr 0 K_ERR_TYPE
@@ -5578,6 +6400,10 @@ fn dtt_step_infer e uint to ulong
     ret res_push ty
   end
   if eq k EX2_MDATA
+    rc = wk_push OP_INFER_CACHE e uint 0 uint 0 uint 0
+    if ne rc K_OK
+      ret rc
+    end
     ret wk_push OP_INFER get gExA ulong e uint 0 uint 0 uint 0
   end
   if eq k EX2_NAT_LIT
@@ -5603,6 +6429,10 @@ fn dtt_step_infer e uint to ulong
     ret res_push ne_
   end
   if eq k EX2_PROJ
+    rc = wk_push OP_INFER_CACHE e uint 0 uint 0 uint 0
+    if ne rc K_OK
+      ret rc
+    end
     rc = wk_push OP_INFER_PROJ e uint 0 uint 0 uint 0
     if ne rc K_OK
       ret rc
@@ -5610,6 +6440,10 @@ fn dtt_step_infer e uint to ulong
     ret wk_push OP_INFER get gExC ulong e uint 0 uint 0 uint 0
   end
   if eq k EX2_APP
+    rc = wk_push OP_INFER_CACHE e uint 0 uint 0 uint 0
+    if ne rc K_OK
+      ret rc
+    end
     rc = wk_push OP_INFER_APP_FN get gExB ulong e uint 0 uint 0 uint 0
     if ne rc K_OK
       ret rc
@@ -5617,6 +6451,10 @@ fn dtt_step_infer e uint to ulong
     ret wk_push OP_INFER get gExA ulong e uint 0 uint 0 uint 0
   end
   if eq k EX2_LAM
+    rc = wk_push OP_INFER_CACHE e uint 0 uint 0 uint 0
+    if ne rc K_OK
+      ret rc
+    end
     rc = wk_push OP_INFER_LAM_DOM e uint 0 uint 0 uint 0
     if ne rc K_OK
       ret rc
@@ -5624,6 +6462,10 @@ fn dtt_step_infer e uint to ulong
     ret wk_push OP_INFER get gExB ulong e uint 0 uint 0 uint 0
   end
   if eq k EX2_FORALL
+    rc = wk_push OP_INFER_CACHE e uint 0 uint 0 uint 0
+    if ne rc K_OK
+      ret rc
+    end
     rc = wk_push OP_INFER_PI_DOM e uint 0 uint 0 uint 0
     if ne rc K_OK
       ret rc
@@ -5631,6 +6473,10 @@ fn dtt_step_infer e uint to ulong
     ret wk_push OP_INFER get gExB ulong e uint 0 uint 0 uint 0
   end
   if eq k EX2_LET
+    rc = wk_push OP_INFER_CACHE e uint 0 uint 0 uint 0
+    if ne rc K_OK
+      ret rc
+    end
     rc = wk_push OP_INFER_LET_TY e uint 0 uint 0 uint 0
     if ne rc K_OK
       ret rc
@@ -5783,9 +6629,12 @@ fn dtt_step_defeq_core a1 uint b1 uint to ulong
   end
   if and eq ka EX2_PROJ eq kb EX2_PROJ
     if and eq name_eq get gExA ulong a1 get gExA ulong b1 1 eq get gExB ulong a1 get gExB ulong b1
+      rc = wk_push OP_DELTA_FALLBACK a1 b1 uint 0 uint 0
+      if ne rc K_OK
+        ret rc
+      end
       ret wk_push OP_DEFEQ get gExC ulong a1 get gExC ulong b1 uint 0 uint 0
     end
-    ret res_push uint 0
   end
   if and eq ka EX2_FVAR eq kb EX2_FVAR
     if eq get gExA ulong a1 get gExA ulong b1
@@ -5880,6 +6729,10 @@ fn dtt_step_defeq_core a1 uint b1 uint to ulong
   end
   if and eq kha EX2_PROJ eq khb EX2_PROJ
     if and eq name_eq get gExA ulong ha get gExA ulong hb 1 and eq get gExB ulong ha get gExB ulong hb eq na nb
+      rc = wk_push OP_DELTA_FALLBACK a1 b1 uint 0 uint 0
+      if ne rc K_OK
+        ret rc
+      end
       for j ulong na bound 1024
         rc = wk_push OP_AND_NEXT get whArgsA j get whArgsB j uint 0 uint 0
         if ne rc K_OK
@@ -5888,7 +6741,6 @@ fn dtt_step_defeq_core a1 uint b1 uint to ulong
       end
       ret wk_push OP_DEFEQ get gExC ulong ha get gExC ulong hb uint 0 uint 0
     end
-    ret res_push uint 0
   end
   sameConst = ulong 0
   if and eq kha EX2_CONST eq khb EX2_CONST
@@ -5918,7 +6770,15 @@ fn dtt_step_defeq_core a1 uint b1 uint to ulong
     if eq na 0
       ret res_push uint 1
     end
-    if ne head_def_decl_idx a1 ulong 0xffffffffffffffff
+    needFb = ulong 0
+    hdi = env_lookup get gExA ulong ha
+    if ne hdi ulong 0xffffffffffffffff
+      hdk = get gDcKind hdi
+      if or eq hdk DECL_DEF or eq hdk DECL_REC eq hdk DECL_QUOT
+        needFb = 1
+      end
+    end
+    if eq needFb 1
       rc = wk_push OP_DELTA_FALLBACK a1 b1 uint 0 uint 0
       if ne rc K_OK
         ret rc
@@ -5971,9 +6831,40 @@ fn dtt_step_defeq_core a1 uint b1 uint to ulong
       end
       ret wk_push OP_INFER a1 uint 0 uint 0 uint 0
     end
+    a2 = a1
+    b2 = b1
+    if eq can_whnf1_head a1 1
+      a2 = proj_reduce_head a1
+      if eq a2 ERR_U32
+        ret K_ERR_CAPACITY
+      end
+    end
+    if eq can_whnf1_head b1 1
+      b2 = proj_reduce_head b1
+      if eq b2 ERR_U32
+        ret K_ERR_CAPACITY
+      end
+    end
+    if or ne a2 a1 ne b2 b1
+      ret wk_push OP_DEFEQ_CORE a2 b2 uint 0 uint 0
+    end
     ret res_push uint 0
   end
   if eq dib ulong 0xffffffffffffffff
+    if gt try_match_struct_eta b1 0
+      f0 = unwrap_mdata get sEtaArgs 0
+      if eq get gExKind ulong f0 EX2_PROJ
+        rc = wk_push OP_DELTA_FALLBACK a1 b1 uint 0 uint 0
+        if ne rc K_OK
+          ret rc
+        end
+        rc = wk_push OP_SETA_CHK b1 a1 uint 0 uint 0
+        if ne rc K_OK
+          ret rc
+        end
+        ret wk_push OP_INFER a1 uint 0 uint 0 uint 0
+      end
+    end
     a2 = delta_unfold_head a1
     if eq a2 ERR_U32
       ret K_ERR_CAPACITY
@@ -5981,6 +6872,20 @@ fn dtt_step_defeq_core a1 uint b1 uint to ulong
     ret wk_push OP_DEFEQ_CORE a2 b1 uint 0 uint 0
   end
   if eq dia ulong 0xffffffffffffffff
+    if gt try_match_struct_eta a1 0
+      f0 = unwrap_mdata get sEtaArgs 0
+      if eq get gExKind ulong f0 EX2_PROJ
+        rc = wk_push OP_DELTA_FALLBACK a1 b1 uint 0 uint 0
+        if ne rc K_OK
+          ret rc
+        end
+        rc = wk_push OP_SETA_CHK a1 b1 uint 0 uint 0
+        if ne rc K_OK
+          ret rc
+        end
+        ret wk_push OP_INFER b1 uint 0 uint 0 uint 0
+      end
+    end
     b2 = delta_unfold_head b1
     if eq b2 ERR_U32
       ret K_ERR_CAPACITY
@@ -6334,6 +7239,70 @@ fn dtt_step_defeq_cont op uint a uint b uint c uint to ulong
     if lt ch 2
       ret res_push uint ch
     end
+    if eq expr_struct_eq ua ub 1
+      defeq_cache_put ua ub uint 1
+      ret res_push uint 1
+    end
+    if and eq get gExKind ulong ua EX2_APP eq get gExKind ulong ub EX2_APP
+      na0 = ulong 0
+      ha0 = ua
+      while eq get gExKind ulong ha0 EX2_APP bound 1024
+        put whArgsA na0 get gExB ulong ha0
+        na0 = add na0 1
+        ha0 = unwrap_mdata get gExA ulong ha0
+      end
+      nb0 = ulong 0
+      hb0 = ub
+      while eq get gExKind ulong hb0 EX2_APP bound 1024
+        put whArgsB nb0 get gExB ulong hb0
+        nb0 = add nb0 1
+        hb0 = unwrap_mdata get gExA ulong hb0
+      end
+      if and eq na0 nb0 and eq get gExKind ulong ha0 EX2_CONST eq get gExKind ulong hb0 EX2_CONST
+        if and eq name_eq get gExA ulong ha0 get gExA ulong hb0 1 eq get gExC ulong ha0 get gExC ulong hb0
+          di0 = env_lookup get gExA ulong ha0
+          if ne di0 ulong 0xffffffffffffffff
+            if eq get gDcKind di0 DECL_REC
+              lcnt0 = ulong get gExC ulong ha0
+              loa0 = ulong get gExB ulong ha0
+              lob0 = ulong get gExB ulong hb0
+              lok0 = ulong 1
+              for j ulong lcnt0 bound 256
+                lr0 = lvl_eq get gLl add loa0 j get gLl add lob0 j
+                if eq lr0 2
+                  ret K_ERR_CAPACITY
+                end
+                if eq lr0 0
+                  lok0 = 0
+                  break
+                end
+              end
+              if eq lok0 1
+                rc = wk_push OP_DEFEQ_CACHE ua ub uint 0 uint 0
+                if ne rc K_OK
+                  ret rc
+                end
+                rc = wk_push OP_DEFEQ_TRY_PI ua ub uint 0 uint 0
+                if ne rc K_OK
+                  ret rc
+                end
+                rc = wk_push OP_WHNF0_FALLBACK ua ub uint 0 uint 0
+                if ne rc K_OK
+                  ret rc
+                end
+                for j ulong sub na0 1 bound 1024
+                  rc = wk_push OP_AND_NEXT get whArgsA j get whArgsB j uint 0 uint 0
+                  if ne rc K_OK
+                    ret rc
+                  end
+                end
+                ret wk_push OP_DEFEQ get whArgsA sub na0 1 get whArgsB sub na0 1 uint 0 uint 0
+              end
+            end
+          end
+        end
+      end
+    end
     a1 = whnf_ex ua 0
     b1 = whnf_ex ub 0
     if or eq a1 ERR_U32 eq b1 ERR_U32
@@ -6350,6 +7319,21 @@ fn dtt_step_defeq_cont op uint a uint b uint c uint to ulong
     rc = wk_push OP_DEFEQ_TRY_PI a1 b1 uint 0 uint 0
     if ne rc K_OK
       ret rc
+    end
+    ret wk_push OP_DEFEQ_CORE a1 b1 uint 0 uint 0
+  end
+  if eq op OP_WHNF0_FALLBACK
+    wok = res_pop
+    if eq wok uint 1
+      ret res_push uint 1
+    end
+    a1 = whnf_ex a 0
+    b1 = whnf_ex b 0
+    if or eq a1 ERR_U32 eq b1 ERR_U32
+      ret K_ERR_CAPACITY
+    end
+    if eq a1 b1
+      ret res_push uint 1
     end
     ret wk_push OP_DEFEQ_CORE a1 b1 uint 0 uint 0
   end
@@ -6445,8 +7429,35 @@ fn dtt_step_defeq_cont op uint a uint b uint c uint to ulong
     end
     a2 = delta_unfold_head a
     b2 = delta_unfold_head b
-    if or eq a2 ERR_U32 eq b2 ERR_U32
-      ret res_push uint 0
+    if and eq a2 ERR_U32 eq b2 ERR_U32
+      if or eq can_whnf1_head a 1 eq can_whnf1_head b 1
+        a2 = a
+        b2 = b
+        if eq can_whnf1_head a 1
+          a2 = proj_reduce_head a
+          if eq a2 ERR_U32
+            ret K_ERR_CAPACITY
+          end
+        end
+        if eq can_whnf1_head b 1
+          b2 = proj_reduce_head b
+          if eq b2 ERR_U32
+            ret K_ERR_CAPACITY
+          end
+        end
+        if and eq a2 a eq b2 b
+          ret res_push uint 0
+        end
+      else
+        ret res_push uint 0
+      end
+    else
+      if eq a2 ERR_U32
+        a2 = a
+      end
+      if eq b2 ERR_U32
+        b2 = b
+      end
     end
     ret wk_push OP_DEFEQ_CORE a2 b2 uint 0 uint 0
   end
@@ -6535,7 +7546,10 @@ fn dtt_step_defeq_cont op uint a uint b uint c uint to ulong
 end
 
 fn dtt_run to ulong
-  while gt get wkSp 0 0 bound 500000
+  for step ulong 50000000
+    if eq get wkSp 0 0
+      ret K_OK
+    end
     sp = sub get wkSp 0 1
     put wkSp 0 sp
     op = get wkOp sp
@@ -6546,13 +7560,18 @@ fn dtt_run to ulong
     if eq op OP_INFER
       rc = dtt_step_infer a
     else
-      if le op OP_INFER_PROJ_PROP
-        rc = dtt_step_infer_cont op a b c
+      if eq op OP_INFER_CACHE
+        top = get dttRes sub get dttResSp 0 1
+        infer_cache_put a top
       else
-        if eq op OP_DEFEQ_CORE
-          rc = dtt_step_defeq_core a b
+        if le op OP_INFER_PROJ_PROP
+          rc = dtt_step_infer_cont op a b c
         else
-          rc = dtt_step_defeq_cont op a b c
+          if eq op OP_DEFEQ_CORE
+            rc = dtt_step_defeq_core a b
+          else
+            rc = dtt_step_defeq_cont op a b c
+          end
         end
       end
     end
@@ -6563,12 +7582,11 @@ fn dtt_run to ulong
       ret rc
     end
   end
-  if gt get wkSp 0 0
-    put gCtxLen 0 get gBaseCtxLen 0
-    put gErr 0 K_ERR_CAPACITY
-    ret K_ERR_CAPACITY
-  end
-  ret K_OK
+  put gCtxLen 0 get gBaseCtxLen 0
+  put wkSp 0 0
+  put dttResSp 0 0
+  put gErr 0 K_ERR_CAPACITY
+  ret K_ERR_CAPACITY
 end
 
 fn dtt_infer_in_ctx e uint to uint
@@ -6670,74 +7688,79 @@ fn check_lvl_params_bound lid uint to ulong
 end
 
 fn check_expr_static root uint to ulong
+  ep = add get gVisEpoch 0 1
+  put gVisEpoch 0 ep
   sp = ulong 1
   put tmWkId 0 root
-  while gt sp 0 bound 200000
+  while gt sp 0 bound 10000000
     sp = sub sp 1
     id = get tmWkId sp
-    k = get gExKind ulong id
-    if eq k EX2_SORT
-      rc = check_lvl_params_bound get gExA ulong id
-      if ne rc K_OK
-        ret rc
-      end
-    else
-      if eq k EX2_CONST
-        brc = check_banned_name get gExA ulong id
-        if ne brc K_OK
-          ret brc
-        end
-        off = ulong get gExB ulong id
-        cnt = ulong get gExC ulong id
-        for j ulong cnt bound 256
-          rc = check_lvl_params_bound get gLl add off j
-          if ne rc K_OK
-            ret rc
-          end
+    if ne get gExVisEpoch ulong id ep
+      put gExVisEpoch ulong id ep
+      k = get gExKind ulong id
+      if eq k EX2_SORT
+        rc = check_lvl_params_bound get gExA ulong id
+        if ne rc K_OK
+          ret rc
         end
       else
-        if eq k EX2_PROJ
-          if ge add sp 1 8192
-            ret K_ERR_CAPACITY
+        if eq k EX2_CONST
+          brc = check_banned_name get gExA ulong id
+          if ne brc K_OK
+            ret brc
           end
-          put tmWkId sp get gExC ulong id
-          sp = add sp 1
+          off = ulong get gExB ulong id
+          cnt = ulong get gExC ulong id
+          for j ulong cnt bound 256
+            rc = check_lvl_params_bound get gLl add off j
+            if ne rc K_OK
+              ret rc
+            end
+          end
         else
-          if eq k EX2_APP
-            if ge add sp 2 8192
+          if eq k EX2_PROJ
+            if ge add sp 1 65536
               ret K_ERR_CAPACITY
             end
-            put tmWkId sp get gExA ulong id
-            sp = add sp 1
-            put tmWkId sp get gExB ulong id
+            put tmWkId sp get gExC ulong id
             sp = add sp 1
           else
-            if or eq k EX2_LAM eq k EX2_FORALL
-              if ge add sp 2 8192
+            if eq k EX2_APP
+              if ge add sp 2 65536
                 ret K_ERR_CAPACITY
               end
+              put tmWkId sp get gExA ulong id
+              sp = add sp 1
               put tmWkId sp get gExB ulong id
               sp = add sp 1
-              put tmWkId sp get gExC ulong id
-              sp = add sp 1
             else
-              if eq k EX2_LET
-                if ge add sp 3 8192
+              if or eq k EX2_LAM eq k EX2_FORALL
+                if ge add sp 2 65536
                   ret K_ERR_CAPACITY
                 end
                 put tmWkId sp get gExB ulong id
                 sp = add sp 1
                 put tmWkId sp get gExC ulong id
                 sp = add sp 1
-                put tmWkId sp get gExD ulong id
-                sp = add sp 1
               else
-                if eq k EX2_MDATA
-                  if ge add sp 1 8192
+                if eq k EX2_LET
+                  if ge add sp 3 65536
                     ret K_ERR_CAPACITY
                   end
-                  put tmWkId sp get gExA ulong id
+                  put tmWkId sp get gExB ulong id
                   sp = add sp 1
+                  put tmWkId sp get gExC ulong id
+                  sp = add sp 1
+                  put tmWkId sp get gExD ulong id
+                  sp = add sp 1
+                else
+                  if eq k EX2_MDATA
+                    if ge add sp 1 65536
+                      ret K_ERR_CAPACITY
+                    end
+                    put tmWkId sp get gExA ulong id
+                    sp = add sp 1
+                  end
                 end
               end
             end
@@ -7081,7 +8104,7 @@ fn expr_mentions_fvar_ge root uint minFid uint to ulong
       end
     else
       if eq k EX2_APP
-        if ge add sp 2 8192
+        if ge add sp 2 65536
           put gErr 0 K_ERR_CAPACITY
           ret 2
         end
@@ -7090,7 +8113,7 @@ fn expr_mentions_fvar_ge root uint minFid uint to ulong
         sp = add sp 2
       else
         if or eq k EX2_LAM eq k EX2_FORALL
-          if ge add sp 2 8192
+          if ge add sp 2 65536
             put gErr 0 K_ERR_CAPACITY
             ret 2
           end
@@ -7099,7 +8122,7 @@ fn expr_mentions_fvar_ge root uint minFid uint to ulong
           sp = add sp 2
         else
           if eq k EX2_LET
-            if ge add sp 3 8192
+            if ge add sp 3 65536
               put gErr 0 K_ERR_CAPACITY
               ret 2
             end
@@ -7109,7 +8132,7 @@ fn expr_mentions_fvar_ge root uint minFid uint to ulong
             sp = add sp 3
           else
             if eq k EX2_PROJ
-              if ge add sp 1 8192
+              if ge add sp 1 65536
                 put gErr 0 K_ERR_CAPACITY
                 ret 2
               end
@@ -7117,7 +8140,7 @@ fn expr_mentions_fvar_ge root uint minFid uint to ulong
               sp = add sp 1
             else
               if eq k EX2_MDATA
-                if ge add sp 1 8192
+                if ge add sp 1 65536
                   put gErr 0 K_ERR_CAPACITY
                   ret 2
                 end
@@ -7267,6 +8290,7 @@ fn alloc_nested_aux bi ulong jIi ulong jLpl uint to ulong
   put gIndAuxParLen auxIi uint jNPar
   put gIndMinOff auxIi uint 0
   put gIndRecIdx auxIi ERR_U32
+  put gIndCtorHead auxIi ERR_U32
   put gIndCount 0 add auxIi 1
   put gBlkNest bi uint add nNest 1
   put indCtorTmp 2 uint add mCnt nNest
@@ -7579,6 +8603,8 @@ fn expand_one_aux_ctor bi ulong auxIi ulong c ulong to ulong
   put gCtorNFld ci uint jNFld
   put gCtorIsRec ci ctorIsRec
   put gCtorFldOff ci uint foff
+  put gCtorNext ci get gIndCtorHead auxIi
+  put gIndCtorHead auxIi uint ci
   put gCtorCount 0 add ci 1
   ret K_OK
 end
@@ -7731,6 +8757,7 @@ fn admit_ind_one di ulong bi ulong memIdx ulong to ulong
   put gIndAuxParLen ii uint 0
   put gIndMinOff ii uint 0
   put gIndRecIdx ii ERR_U32
+  put gIndCtorHead ii ERR_U32
   put gIndCount 0 add ii 1
   put gDcMetaKind di DECL_IND
   put gDcMetaIdx di uint ii
@@ -7902,13 +8929,10 @@ fn admit_ind_block startDi ulong mCnt ulong to ulong
   end
   for m ulong mCnt bound 64
     di = add startDi m
-    ec = get gEnvCount 0
-    rc = ensure_env_cap add ec 1
+    rc = env_add di
     if ne rc K_OK
       ret rc
     end
-    put gEnvDecl ec uint di
-    put gEnvCount 0 add ec 1
     register_known_prim_name get gDcNm di
   end
   ret K_OK
@@ -8153,6 +9177,8 @@ fn admit_ctor di ulong to ulong
   put gCtorNFld ci uint nFld
   put gCtorIsRec ci ctorIsRec
   put gCtorFldOff ci uint foff
+  put gCtorNext ci get gIndCtorHead ii
+  put gIndCtorHead ii uint ci
   put gCtorCount 0 add ci 1
   put gIndCtorSeen ii add cidx uint 1
   if ne ctorIsRec uint 0
@@ -9088,13 +10114,10 @@ fn admit_one_decl di ulong to ulong
       end
     end
   end
-  ec = get gEnvCount 0
-  rc = ensure_env_cap add ec 1
+  rc = env_add di
   if ne rc K_OK
     ret rc
   end
-  put gEnvDecl ec uint di
-  put gEnvCount 0 add ec 1
   register_known_prim_name nm
   ret K_OK
 end
@@ -9105,6 +10128,10 @@ fn verify_slab_decls to ulong
     ret rc
   end
   put gEnvCount 0 0
+  ehc = get gEnvHashCap 0
+  for i ulong ehc bound 10000000
+    put gEnvHashTab i ERR_U32
+  end
   put gIndCount 0 0
   put gBlkCount 0 0
   put gAuxParLen 0 0
@@ -9126,8 +10153,15 @@ fn verify_slab_decls to ulong
   put curHasQuotLift 0 0
   put curHasQuotInd 0 0
   put gCtxEpoch 0 add get gCtxEpoch 0 1
+  put gHcEpoch 0 add get gHcEpoch 0 1
   for i ulong DEFEQ_CACHE_SZ
     put dcEpoch i 0
+  end
+  for i ulong INFER_CACHE_SZ
+    put icEpoch i 0
+  end
+  for i ulong WHNF_CACHE_SZ
+    put wcEpoch i 0
   end
   nd = get hNDecls 0
   di = ulong 0
@@ -9143,9 +10177,26 @@ fn verify_slab_decls to ulong
       end
       di = add di mCnt
     else
+      dk = get gDcKind di
+      mEx = get gRtExprs 0
+      mLv = get gRtLevels 0
+      mLl = get gRtLl 0
+      mBl = get gRtBlobs 0
       rc = admit_one_decl di
       if ne rc K_OK
         ret rc
+      end
+      if and ne dk DECL_CTOR ne dk DECL_REC
+        put gRtExprs 0 mEx
+        put gRtLevels 0 mLv
+        put gRtLl 0 mLl
+        put gRtBlobs 0 mBl
+        put gCtxEpoch 0 add get gCtxEpoch 0 1
+  put gHcEpoch 0 add get gHcEpoch 0 1
+        rc = bn_reset
+        if ne rc K_OK
+          ret rc
+        end
       end
       di = add di 1
     end
@@ -10087,7 +11138,7 @@ end
 
 fn run_neg_m1d_d kind ulong to ulong
   if eq kind 33
-    note --neg-step-budget: 2^18 lazy-WHNF beta chain -> WHNF_BUDGET (rc=80)
+    note --neg-step-budget: 2^27 lazy-WHNF beta chain -> WHNF_BUDGET (rc=80)
     rc = reset_slab PROFILE_LEAN4_CIC ulong 3 ulong 0
     rc = add_eq_ind_helper
     nmEq = get indCtorTmp 10
@@ -10105,7 +11156,7 @@ fn run_neg_m1d_d kind ulong to ulong
     eDbl = add_expr EX2_LAM uint 0 nmX eProp eApp2 uint 0
     eTrueP = add_expr EX2_FORALL uint 0 nmX eProp eBv0 uint 0
     eBody = add_expr EX2_APP uint 0 eBv0 eTrueP uint 0 uint 0
-    for i ulong 18
+    for i ulong 27
       eBody = add_expr EX2_LET uint 0 nmF eP2P eDbl eBody
     end
     eBody = add_expr EX2_LET uint 0 nmF eP2P eId eBody
