@@ -99,7 +99,7 @@ fi
 echo "=== [Gate 1] omega-inspector Strict Scan & Pure-OM-2 Compilation ==="
 mkdir -p build
 for src in src/evidentia_kernel.om src/evidentia_frontend.om src/evidentia_cert.om \
-           src/evidentia_reval.om src/evidentia_interval_core.om \
+           src/evidentia_reval.om src/evidentia_store.om src/evidentia_interval_core.om \
            src/evidentia_gb10_interval.om src/evidentia_gb10_search.om; do
   if [ ! -f "$src" ]; then
     echo "FAIL: missing Pure-OM-2 source $src" >&2
@@ -178,6 +178,30 @@ else
   echo "$dual_out" | grep -q '^DUAL_VERIFIED .*kernel_rc=0 lean_checked=1$'
   expect_rc 81 "m1_neg_flip_ge_gt_dual" timeout --kill-after=10s 120s ./build/evidentia_frontend --neg-flip-ge-gt specs/core_theorems.espec --lean "$LEAN_BIN"
 fi
+
+echo "=== [Gate 2B] Milestone 1A: OMEV02 Storage Primitives, Merkle DAG, 100K Scale & 11 Controls ==="
+expect_rc 0  "m1a_store_selftest"         timeout --kill-after=10s 120s ./build/evidentia_store selftest
+for fx in id_prop poly_const nat_bigint import_chain; do
+  expect_rc 0 "m1a_emit_${fx}"            timeout --kill-after=10s 60s ./build/evidentia_store emit-fixture "$fx" "$tmp_dir/${fx}.omev2"
+  diff -q "$tmp_dir/${fx}.omev2" "data/omev02_fixtures/${fx}.omev2"
+  expect_rc 0 "m1a_inspect_map_${fx}"     timeout --kill-after=10s 60s ./build/evidentia_store inspect "data/omev02_fixtures/${fx}.omev2"
+  expect_rc 0 "m1a_inspect_pread_${fx}"   timeout --kill-after=10s 60s ./build/evidentia_store inspect "data/omev02_fixtures/${fx}.omev2" --force-pread
+  expect_rc 0 "m1a_roundtrip_${fx}"       timeout --kill-after=10s 60s ./build/evidentia_store roundtrip "data/omev02_fixtures/${fx}.omev2" "$tmp_dir/rt_${fx}.omev2"
+  diff -q "data/omev02_fixtures/${fx}.omev2" "$tmp_dir/rt_${fx}.omev2"
+done
+echo "PASS [m1a_golden_fixtures]: 4/4 OMEV02 fixtures bit-exact across emit, mapnew, pread, and roundtrip"
+expect_rc 74 "m1a_v1_kernel_rejects_v2"   timeout --kill-after=10s 60s ./build/evidentia_kernel --verify data/omev02_fixtures/id_prop.omev2
+expect_rc 74 "m1a_neg_corrupt_magic"      timeout --kill-after=10s 60s ./build/evidentia_store --neg-corrupt-magic
+expect_rc 74 "m1a_neg_truncated"          timeout --kill-after=10s 60s ./build/evidentia_store --neg-truncated
+expect_rc 74 "m1a_neg_bad_sha256"         timeout --kill-after=10s 60s ./build/evidentia_store --neg-bad-sha256
+expect_rc 74 "m1a_neg_bad_merkle"         timeout --kill-after=10s 60s ./build/evidentia_store --neg-bad-merkle
+expect_rc 74 "m1a_neg_expr_cycle"         timeout --kill-after=10s 60s ./build/evidentia_store --neg-expr-cycle
+expect_rc 74 "m1a_neg_oob_ref"            timeout --kill-after=10s 60s ./build/evidentia_store --neg-oob-ref
+expect_rc 74 "m1a_neg_noncanon_nat"       timeout --kill-after=10s 60s ./build/evidentia_store --neg-noncanon-nat
+expect_rc 74 "m1a_neg_nonzero_pad"        timeout --kill-after=10s 60s ./build/evidentia_store --neg-nonzero-pad
+expect_rc 74 "m1a_neg_overflow_len"       timeout --kill-after=10s 60s ./build/evidentia_store --neg-overflow-len
+expect_rc 85 "m1a_neg_unsupported_prof"   timeout --kill-after=10s 60s ./build/evidentia_store --neg-unsupported-profile
+expect_rc 85 "m1a_neg_unsupported_feat"   timeout --kill-after=10s 60s ./build/evidentia_store --neg-unsupported-feature
 
 echo "=== [Gate 3] Milestone 1: 3-Axis Epistemic Certificates & Re-Validation Ledger ==="
 expect_rc 0  "m1_cert_selftest"         timeout --kill-after=10s 60s ./build/evidentia_cert self-test
@@ -284,7 +308,7 @@ RECEIPTS=(
   docs/evidence/M2_SILICON_UNITY_RECEIPT.md
   docs/evidence/M3_GB10_SEARCH_RECEIPT.md
 )
-for opt in docs/evidence/M0_SOUNDNESS_QUARANTINE_RECEIPT.md docs/evidence/LEAN_SEVERANCE_AUDIT.md docs/evidence/EVIDENTIA_MASTER_RECEIPT.md; do
+for opt in docs/evidence/M0_SOUNDNESS_QUARANTINE_RECEIPT.md docs/evidence/M1A_OMEV02_STORAGE_RECEIPT.md docs/evidence/LEAN_SEVERANCE_AUDIT.md docs/evidence/EVIDENTIA_MASTER_RECEIPT.md; do
   if [ -f "$opt" ]; then
     RECEIPTS+=("$opt")
   fi

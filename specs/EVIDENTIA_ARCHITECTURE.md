@@ -23,6 +23,7 @@ What this unlocks:
 | Epistemic Certificate Layer | `src/evidentia_cert.om` -> `build/evidentia_cert` | NO (empirical layer) | Read datasets, manifests, critiques; seal/verify `.omec` | 3-axis diamond lattice GLB, critique conditionals, interval-crossing `INCONCLUSIVE`, anti-promotion guard |
 | Re-Validation Engine | `src/evidentia_reval.om` -> `build/evidentia_reval` | NO (ledger layer) | Read/append ledger TSV; invoke patched `evidentia_kernel` | Append-only hash-chained ledger, quarantine and transitive revocation on kernel bug |
 | Interval Core & GB10 Silicon | `src/evidentia_interval_core.om`, `src/evidentia_gb10_*.om` | NO (compute/search) | Pure Q28 intervals, VFIO IPC shm, emit `.omev` | Outward-rounded interval arithmetic, 48-SM SM121 parity, untrusted parallel proof search |
+| OMEV02 Storage & Merkle Codec | `src/evidentia_store.om` -> `build/evidentia_store` | NO (untrusted storage) | Read/write `.omev2` slabs via bounded `mapnew` / `pread` | Untrusted `OMEV02` binary framing, canonical encoding, and SHA-256 Merkle DAG integrity validation (`OMEV02_STORAGE_VALID`; NO logical proof acceptance) |
 
 Hard invariants:
 1. `evidentia_kernel` performs ZERO dataset reads, ZERO network syscalls, ZERO subprocess spawns, and ZERO recursion (`call_cycles=0`, `omega-inspector scan --strict --json` verdict `CLEAN`).
@@ -72,6 +73,8 @@ Hard invariants:
 | 80 | `K_ERR_CAPACITY` | `evidentia_kernel` | Arena capacity limit exceeded (loud failure, zero silent truncation) |
 | 81 | `ERR_SEMANTIC_MISMATCH` | `evidentia_frontend` | Dual-check semantic AST mismatch (`DUAL_VERIFIED` refused) |
 | 83 | `K_ERR_ARITH_OVF` | `evidentia_kernel` | Checked `Nat` (`u64`), `Int` (`i64`), or `Farkas` arithmetic overflow rejected |
+| 85 | `K_ERR_UNSUPPORTED` | `evidentia_store` / `evidentia_kernel` | Unknown or unsupported `OMEV02` `profile_id` or `feature_mask` bit (`REJECT_UNSUPPORTED`) |
+| 86 | `K_ERR_INTERNAL` | All | Unexpected internal invariant or host I/O error (`INTERNAL_ERROR`) |
 
 ## 5. Kernel Manifest Output Contract (`--emit-manifest <path>`)
 
