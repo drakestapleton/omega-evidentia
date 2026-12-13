@@ -1,4 +1,4 @@
-# Canonical Specification Format (`.espec`) for Dual-Checked Verification
+# Canonical Specification Format (`.espec`) for Native Verification
 
 Version: 1
 Owner: `src/evidentia_frontend.om` (`build/evidentia_frontend`)
@@ -6,11 +6,16 @@ Status: Normative
 
 ## 1. Purpose
 
-A `.espec` file is the single locked, versioned mathematical specification from which `evidentia_frontend` mechanically generates:
-1. A compact `OMEV01` binary proof file checked by `build/evidentia_kernel`.
-2. A standalone Lean 4.36.0 `.lean` file (zero `sorry`, zero `native_decide`, zero Mathlib, 100% `#print axioms`) checked by `lean -DwarningAsError=true`.
+The frontend translates a versioned mathematical specification into an
+`OMEV01` proof. The `verify` command reconstructs both syntax trees and
+compares their definitions, parameter types, assumptions, operators and
+conclusions. It requires the native kernel to return success and the SHA-256
+of that same proof. For the general `OMEV02` language, see the
+[native proof guide](../docs/NATIVE.md).
 
-`evidentia_frontend verify-dual` then parses ALL THREE artifacts (`.espec`, `.omev`, `.lean`) back into normalized semantic ASTs and refuses `DUAL_VERIFIED` (`rc=81`) if any definition, parameter type, assumption, operator (`>=` vs `>`, `<=` vs `<`), or conclusion diverges.
+An optional third output preserves the original text format. The legacy
+`verify-dual` spelling requires `--no-lean` and compares the third syntax
+tree offline. No mode invokes Lean or emits a dual verification verdict.
 
 ## 2. File Header
 
@@ -28,7 +33,7 @@ axiom_optin <0..7>
 
 ### 3.1 Definitions (`def`)
 
-Pure helper functions used in theorem statements (unfolded identically into both `OMEV01` and Lean 4):
+Pure helper functions can appear in theorem statements.
 
 ```text
 def <name> (<p1>:<T1>) (<p2>:<T2>) : <RetType> := <expr>
@@ -61,7 +66,7 @@ end
 - `conclude` specifies the exact proposition to prove.
 - `proof` specifies the constructive elaboration strategy:
 
-| Proof Directive | Supported Theorem Shape | OMEV01 Proof Term Emitted | Lean 4 Proof Emitted |
+| Proof Directive | Supported Theorem Shape | OMEV01 Proof Term Emitted | Optional legacy text |
 |---|---|---|---|
 | `cic_id` | `forall (P:Prop), P -> P` | `Lam(Prop, Lam(BVar 0, BVar 0))` | `exact h` |
 | `cic_const` | `forall (A:Prop) (B:Prop), A -> B -> A` | `Lam(Prop, Lam(Prop, Lam(..., BVar 1)))` | `exact ha` |
@@ -85,25 +90,26 @@ Supported operators (in increasing precedence):
 7. `^` (natural power)
 8. `!` (boolean NOT), unary `-` (negative integer literal)
 
-Semantic normalization rules enforced by `verify-dual`:
+Both verification modes use the following normalization rules.
 - ASCII and Unicode Lean operators normalize identically: `>=` == `≥`, `<=` == `≤`, `/\` == `∧`, `\/` == `∨`, `->` == `→`, `!` == `¬`.
 - `OP_GE` (`>=`) and `OP_GT` (`>`) are STRICTLY DISTINCT AST nodes and NEVER normalize to one another.
 - `OP_LE` (`<=`) and `OP_LT` (`<`) are STRICTLY DISTINCT AST nodes and NEVER normalize to one another.
 - Parentheses affect parse tree grouping only; whitespace and comments are ignored.
 - User `def` calls are checked both by definition-table equivalence and by structural correspondence inside theorem ASTs.
-- All theorem parameter types, assumption counts/ASTs, and conclusion ASTs must match 1-to-1 across `.espec`, `.omev`, and `.lean` before `DUAL_VERIFIED` is emitted.
+- All theorem parameter types, assumptions and conclusions must match across the supplied files.
 
 ## 5. CLI Contract for `build/evidentia_frontend`
 
 ```text
-build/evidentia_frontend emit <spec.espec> <out.omev> <out.lean>
-build/evidentia_frontend verify-dual <spec.espec> <in.omev> <in.lean> [--no-lean] [--kernel <path>] [--lean <path>]
-build/evidentia_frontend --neg-flip-ge-gt [spec.espec]
+build/evidentia_frontend emit <spec.espec> <out.omev> [legacy-text]
+build/evidentia_frontend verify <spec.espec> <in.omev> [--kernel <path>]
+build/evidentia_frontend verify-dual <spec.espec> <in.omev> <legacy-text> --no-lean [--kernel <path>]
+build/evidentia_frontend --neg-flip-ge-gt [spec.espec [in.omev]] [--kernel <path>]
 ```
 
 Exit codes:
-- `0`: Emission succeeded or `DUAL_VERIFIED` passed all checks.
+- `0` means emission succeeded or verification returned `EVIDENTIA_VERIFIED_ONLY`.
 - `71..80`: Underlying `evidentia_kernel` rejection code propagated.
-- `81`: `ERR_SEMANTIC_MISMATCH` (`verify-dual` refused `DUAL_VERIFIED` due to semantic AST divergence; mandatory exit code for `--neg-flip-ge-gt`).
-- `82`: Lean compiler check failed or emitted forbidden axiom/warning.
-- `83`: Parse or I/O error in `.espec` / `.lean` / `.omev`.
+- `81` signals a semantic mismatch or an invalid kernel response. The flip test first verifies a good proof and then requires this rejection for changing a hypothesis from `>=` to `>`.
+- `82` signals forbidden or malformed legacy proof text.
+- `83` signals invalid arguments, input or I/O. This includes the retired `--lean` option.

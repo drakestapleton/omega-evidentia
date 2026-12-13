@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 # Copyright 2026 M. Drake Stapleton (Omega Evidentia)
 #
-# Master fail-closed verification gate for Omega Evidentia Milestones 1 through 3.
+# Native verification gate for Omega Evidentia Milestones 1 through 3.
 # Usage:
 #   bash scripts/gate_all.sh [--no-lean] [--skip-gpu] [--skip-sums] [--check-urls]
 
@@ -18,19 +18,17 @@ INSPECTOR="${INSPECTOR:-/home/drakestapleton/.local/bin/omega-inspector}"
 OMEGA_PROC="${OMEGA_PROC:-/home/drakestapleton/.local/bin/omega-proc}"
 NG_BIN="${NG_BIN:-/home/drakestapleton/workspace/p2126/bin/ng}"
 NGCHECK_BIN="${NGCHECK_BIN:-/home/drakestapleton/workspace/p2126/bin/ngcheck}"
-LEAN_BIN="${LEAN_BIN:-/home/drakestapleton/.elan/bin/lean}"
 LINT_CLI="${LINT_CLI:-/home/drakestapleton/workspace/omega-harness/cli/dist/receipt-lint-cli.js}"
 BOARD_FILE="${BOARD_FILE:-/home/drakestapleton/handoffs/BOARD.md}"
 VFIO_LOCK="${VFIO_LOCK:-/tmp/omega_vfio_ipc.lock}"
 VRAM_LOCK="${VRAM_LOCK:-/tmp/omega_vfio_vram.lock}"
 
-NO_LEAN=0
 SKIP_GPU=0
 SKIP_SUMS=0
 CHECK_URLS=0
 for arg in "$@"; do
   case "$arg" in
-    --no-lean) NO_LEAN=1 ;;
+    --no-lean) : ;; # Compatible with previous reproduction commands.
     --skip-gpu) SKIP_GPU=1 ;;
     --skip-sums) SKIP_SUMS=1 ;;
     --check-urls) CHECK_URLS=1 ;;
@@ -72,7 +70,9 @@ if [ "$got_omc" != "$OMC_PIN" ]; then
 fi
 echo "PASS [omc_pin]: $got_omc"
 
-sha256sum -c TOOLCHAIN_PIN.sha256 docs/BASELINE_KERNEL.sha256
+# OMC_BIN above can be a relocatable checkout. The pin records the original host path.
+test "$(cut -d' ' -f1 TOOLCHAIN_PIN.sha256)" = "$OMC_PIN"
+sha256sum -c docs/BASELINE_KERNEL.sha256
 
 got_lic=$(sha256sum LICENSE | awk '{print $1}')
 if [ "$got_lic" != "$LICENSE_PIN" ]; then
@@ -87,14 +87,6 @@ if grep -rnP '[\x{2013}\x{2014}]' README.md specs/ docs/ 2>/dev/null; then
   exit 1
 fi
 echo "PASS [prose_dashes]: 0 em/en dashes across README.md, specs/, docs/"
-
-if [ "$NO_LEAN" -eq 1 ]; then
-  if command -v lean >/dev/null 2>&1; then
-    echo "NOTE [no_lean_mode]: --no-lean requested (lean exists on PATH at $(command -v lean) but will NOT be invoked)"
-  else
-    echo "PASS [no_lean_absent]: command -v lean is ABSENT from PATH (zero Lean installed/accessible)"
-  fi
-fi
 
 echo "=== [Gate 1] omega-inspector Strict Scan & Pure-OM-2 Compilation ==="
 mkdir -p build
@@ -119,7 +111,7 @@ chmod +x build/omega_proof_kernel_su3.tmp
 mv -f build/omega_proof_kernel_su3.tmp build/omega_proof_kernel_su3
 echo "PASS [compile] build/omega_proof_kernel_su3 ($(stat -c%s build/omega_proof_kernel_su3) B)"
 
-echo "=== [Gate 2] Milestone 1: OMEV01 Deductive Kernel & Dual-Check Frontend ==="
+echo "=== [Gate 2] Milestone 1: OMEV01 Deductive Kernel & Native Frontend ==="
 expect_rc 0  "m1_su3_baseline"          timeout --kill-after=10s 60s ./build/omega_proof_kernel_su3
 expect_rc 0  "m1_kernel_selftest"       timeout --kill-after=10s 60s ./build/evidentia_kernel --selftest
 expect_rc 71 "m1_neg_sorry"             timeout --kill-after=10s 60s ./build/evidentia_kernel --neg-sorry
@@ -145,40 +137,21 @@ expect_rc 83 "m0_reg_exploit_03"        timeout --kill-after=10s 60s ./build/evi
 tmp_dir=$(mktemp -d /tmp/evidentia_gate.XXXXXX)
 trap 'rm -rf "$tmp_dir"' EXIT
 
-expect_rc 0 "m1_frontend_emit" timeout --kill-after=10s 60s ./build/evidentia_frontend emit specs/core_theorems.espec "$tmp_dir/core.omev" "$tmp_dir/core.lean"
+expect_rc 0 "m1_frontend_emit" timeout --kill-after=10s 60s ./build/evidentia_frontend emit specs/core_theorems.espec "$tmp_dir/core.omev"
 diff -q "$tmp_dir/core.omev" data/core_theorems.omev
-diff -q "$tmp_dir/core.lean" proofs/OmegaEvidentiaCore.lean
-echo "PASS [m1_emit_determinism]: data/core_theorems.omev and proofs/OmegaEvidentiaCore.lean bit-exact"
+echo "PASS [m1_emit_determinism]: data/core_theorems.omev bit-exact"
 
 expect_rc 0 "m1_kernel_verify_core" timeout --kill-after=10s 60s ./build/evidentia_kernel --verify data/core_theorems.omev --emit-manifest "$tmp_dir/core.manifest.tsv"
 diff -q "$tmp_dir/core.manifest.tsv" data/core_theorems.manifest.tsv
 echo "PASS [m1_manifest_determinism]: data/core_theorems.manifest.tsv bit-exact"
 
-if [ "$NO_LEAN" -eq 1 ]; then
-  nolean_out=$(timeout --kill-after=10s 60s ./build/evidentia_frontend verify-dual specs/core_theorems.espec data/core_theorems.omev proofs/OmegaEvidentiaCore.lean --no-lean)
-  echo "$nolean_out"
-  echo "$nolean_out" | grep -q '^EVIDENTIA_VERIFIED_ONLY .*kernel_rc=0 lean_checked=0$'
-  expect_rc 81 "m1_neg_flip_ge_gt_nolean" timeout --kill-after=10s 60s ./build/evidentia_frontend --neg-flip-ge-gt specs/core_theorems.espec --no-lean
-  echo "PASS [m1_no_lean_repro]: 100% native OMEV01 proofs + 3-way AST parity verified with ZERO Lean invoked"
-else
-  lean_out=$(timeout --kill-after=10s 120s "$LEAN_BIN" -DwarningAsError=true proofs/OmegaEvidentiaCore.lean 2>&1)
-  echo "$lean_out"
-  if echo "$lean_out" | grep -qE 'sorryAx|Lean\.ofReduceBool|Lean\.trustCompiler|native_decide'; then
-    echo "FAIL: forbidden Lean axiom detected" >&2
-    exit 1
-  fi
-  thm_cnt=$(grep -c '^theorem ' proofs/OmegaEvidentiaCore.lean)
-  ax_cnt=$(echo "$lean_out" | grep -c "^'OmegaEvidentiaCore\.")
-  if [ "$ax_cnt" -ne "$thm_cnt" ] || [ "$thm_cnt" -lt 17 ]; then
-    echo "FAIL: Lean axiom count mismatch ($ax_cnt / $thm_cnt)" >&2
-    exit 1
-  fi
-  echo "PASS [m1_lean4]: theorems=$thm_cnt axioms_printed=$ax_cnt/$thm_cnt sorry=0 native_decide=0"
-  dual_out=$(timeout --kill-after=10s 120s ./build/evidentia_frontend verify-dual specs/core_theorems.espec data/core_theorems.omev proofs/OmegaEvidentiaCore.lean --lean "$LEAN_BIN")
-  echo "$dual_out"
-  echo "$dual_out" | grep -q '^DUAL_VERIFIED .*kernel_rc=0 lean_checked=1$'
-  expect_rc 81 "m1_neg_flip_ge_gt_dual" timeout --kill-after=10s 120s ./build/evidentia_frontend --neg-flip-ge-gt specs/core_theorems.espec --lean "$LEAN_BIN"
-fi
+native_out=$(timeout --kill-after=10s 60s ./build/evidentia_frontend verify specs/core_theorems.espec data/core_theorems.omev)
+echo "$native_out"
+echo "$native_out" | grep -q '^EVIDENTIA_VERIFIED_ONLY defs=2 thms=17 kernel_rc=0 lean_checked=0$'
+expect_rc 81 "m1_neg_flip_ge_gt" timeout --kill-after=10s 60s ./build/evidentia_frontend --neg-flip-ge-gt specs/core_theorems.espec "$tmp_dir/core.omev"
+expect_rc 81 "m1_empty_reply" timeout --kill-after=10s 60s ./build/evidentia_frontend verify specs/core_theorems.espec "$tmp_dir/core.omev" --kernel /bin/true
+expect_rc 83 "m1_external_refused" timeout --kill-after=10s 60s ./build/evidentia_frontend verify-dual specs/core_theorems.espec "$tmp_dir/core.omev" absent --lean absent
+expect_rc 0 "native_authoring" timeout --kill-after=10s 60s make -s check-native OMC="$OMC_BIN"
 
 echo "=== [Gate 2B] Milestone 1A: OMEV02 Storage Primitives, Merkle DAG, 100K Scale & 11 Controls ==="
 expect_rc 0  "m1a_store_selftest"         timeout --kill-after=10s 120s ./build/evidentia_store selftest
@@ -391,6 +364,7 @@ echo "PASS [m3_kernel_check_gpu_proofs]: $omev_cnt/16 GPU-generated OMEV01 proof
 echo "=== [Gate 6] Receipt Linter, URL Checks & SHA256SUMS ==="
 RECEIPTS=(
   README.md
+  docs/NATIVE.md
   docs/evidence/M1_KERNEL_DUALCHECK_RECEIPT.md
   docs/evidence/M1_CERT_REVAL_RECEIPT.md
   docs/evidence/M2_SILICON_UNITY_RECEIPT.md
@@ -417,8 +391,4 @@ if [ "$SKIP_SUMS" -eq 0 ]; then
   fi
 fi
 
-if [ "$NO_LEAN" -eq 1 ]; then
-  echo "=== OMEGA_EVIDENTIA_GATE_ALL_PASS (NO_LEAN_REPRO=1) ==="
-else
-  echo "=== OMEGA_EVIDENTIA_GATE_ALL_PASS (FULL_DUAL_VERIFIED=1) ==="
-fi
+echo "=== OMEGA_EVIDENTIA_GATE_ALL_PASS (NO_LEAN_REPRO=1) ==="

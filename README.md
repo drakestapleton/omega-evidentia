@@ -2,6 +2,17 @@
 
 **Pure Seeded Omega (`OM-2`) deductive proof kernel, 3-axis empirical certificate engine, append-only self-correcting ledger, and proof-to-silicon Blackwell GB10 verification stack.**
 
+## Write and check a proof
+
+Use `make prove SOURCE=specs/native/core.evp` on Linux AArch64 or
+`make prove-macos SOURCE=specs/native/core.evp` on Apple Silicon. Evidentia
+constructs proof terms and checks every declaration locally. No external
+prover, network, GPU or imported library is needed for this example.
+
+The [native proof guide](docs/NATIVE.md) covers induction, finite cases,
+algebra, proof replacement and axiom policy. The store is an untrusted
+encoder. Only a successful kernel check admits a proof.
+
 ## What This Unlocks
 
 Most scientific and formal-verification systems fail along three fault lines: mathematical deductions get mixed with mutable real-world data, formal arithmetic models quietly diverge from GPU silicon execution, and bug fixes rewrite history instead of tracking which downstream claims broke. **Omega Evidentia** solves all three inside one compact, zero-C, zero-Python Pure Seeded Omega (`OM-2`) engine: a tiny deductive kernel verifies binary `OMEV01` proofs with zero dataset or network access, a separate empirical layer binds live SHA-256 dataset fingerprints onto a 5-grade diamond evidence lattice with first-class negative findings, an append-only ledger quarantines and re-checks affected claims on patched kernels automatically, and identical outward-rounded Q28 interval arithmetic executes bit-for-bit across 48 SM121 Blackwell GB10 SMs alongside an untrusted 48-SM parallel proof-search engine checked strictly from scratch by the trusted kernel.
@@ -10,9 +21,13 @@ Most scientific and formal-verification systems fail along three fault lines: ma
 
 - **Layer 1 (Deductive Kernel, `build/evidentia_kernel`):** Strictly verifies binary `OMEV01` proof terms with default-zero axioms (explicit audited opt-ins only for `propext`, `Classical.choice`, and `Quot.sound`), strict positivity checks (`rc=78`), large-elimination guards (`rc=79`), and exact `/proc/self/exe` self-hashing. Zero dataset I/O and zero network I/O.
 - **Layer 2 (Empirical Certificates, `build/evidentia_cert`):** Tracks three orthogonal axes: **Evidence Quality** (5-grade diamond lattice with Greatest Lower Bound propagation, `meet(2,3)=1`), **Mathematical Proof Status** (`UNCHECKED`, `EVIDENTIA_VERIFIED`, `LEAN_VERIFIED`, `DUAL_VERIFIED`), and **Scientific Outcome** (`SUPPORTED`, `CONTRADICTED`, `INCONCLUSIVE`). Swapping a bound dataset breaks empirical certificate verification (`rc=74`) while mathematical proof verification remains unaffected (`rc=0`). Empirical replication never upgrades an empirical claim into a mathematical theorem (`rc=73`).
-- **Lean Retirement (`LEAN_SEVERANCE`) Honesty:** `omega-evidentia` reproduces 100% of its native `OMEV01` proofs, certificates, re-validation ledger, and live 48-SM GB10 gates with **zero Lean installed** (`env PATH=/usr/bin:/bin bash scripts/gate_all.sh --no-lean`). Legacy Lean corpora in other AIEN repositories (`omega-principia`, `yang-gb10`, `omega-whole-stack-proofs`, `omega-bio` v1) remain explicitly scoped as not yet migrated ([Lean Severance Audit](docs/evidence/LEAN_SEVERANCE_AUDIT.md)).
+- **Proof dependencies.** Both proof formats now run through native kernels. The frontend rejects external prover options. An offline reader preserves access to historical text. The [original migration audit](docs/evidence/LEAN_SEVERANCE_AUDIT.md) describes earlier releases and the separate corpora in other repositories.
 
-## Milestone Status (Effect: 100% (9 of 9 landed: M0, M1A, M1B+M2A, M1C, M1D, M2B-P1+Bazinga, M1-M3))
+## Historical milestone results
+
+The following hashes, dual checks and hardware measurements belong to the
+original releases. For the current toolchain and verification commands, see
+[Reproducible verification](#reproducible-verification).
 
 Defaults: `MICROKERNEL_SASS_PASS`, `workload_kind=sm121_q28_interval_and_48sm_proof_search`, `payload_bytes=4194304`, `NVIDIA_MODS=0`, `XID_DELTA=0`.
 Lean 4 Audit Metadata: `sorry_count: 0`, `native_decide_count: 0`, `axioms: [propext, Classical.choice, Quot.sound]`, `broken-model negative controls: 78 refuted` (`neg_ctrl_inverted_interval`, `--neg-flip-ge-gt` `rc=81`, M0/M1 kernel rejections `rc=71..80, 83`, 3 archived binary exploit fixtures, 11 M1A `OMEV02` storage controls `rc=74, 85`, 12 M1B `evidentia_kernel_v2` DTT controls `rc=71..85`, 3 M2A `evidentia_l4e_ingest` controls `rc=74, 85`, 8 M1C inductive/recursor/Quot/Proj controls `rc=75..79`, 1 planted 1-byte M1C pilot slab mutation `rc=74`, 16 M1D advanced inductive/metadata/20-family controls `rc=71..85`, 1 planted 1-byte M1D pilot slab mutation `rc=74`, 1 planted 1-byte `yang` `SU3FoldedGrid` slab mutation `rc=74`, and 3 Bazinga `OMZA01` bridge controls `rc=74, 41, 32`).
@@ -35,20 +50,24 @@ Lean 4 Audit Metadata: `sorry_count: 0`, `native_decide_count: 0`, `axioms: [pro
 ## Reproducible Verification
 
 ```sh
-# 1. Full end-to-end verification gate (Pure-OM-2 + Lean 4.36.0 dual-check + live 48-SM GB10 + SHA256SUMS)
-bash scripts/gate_all.sh
+# Build from source and test native authoring, rejection and round trips
+make check-native                         # Linux AArch64
+make check-native-macos                   # Apple Silicon
 
-# 2. No-Lean release reproduction test (confirms command -v lean is absent and 100% of native gates pass)
-env PATH=/usr/bin:/bin bash scripts/gate_all.sh --no-lean
+# Run all CPU gates on the Linux AArch64 harness host
+OMC_BIN=../omega-mv/seed/out/omc bash scripts/gate_all.sh --skip-gpu
 
-# 3. Verify cryptographic file manifests
+# Verify both tracked file manifests on Linux
 sha256sum -c SHA256SUMS.txt
 sha256sum -c docs/evidence/SHA256SUMS.txt
 ```
 
+Omit `--skip-gpu` only in a reserved GB10 window. The old `--no-lean`
+flag is accepted for compatibility. Native verification is the default.
+
 ## Public Repositories
 
-- **Canonical Interplane Mirror (`git clone`):** https://interplane.io/drakestapleton/omega-evidentia.git/info/refs
+- [Canonical Interplane repository](https://interplane.io/drakestapleton/omega-evidentia)
 - **GitHub Mirror:** https://github.com/drakestapleton/omega-evidentia
 - **Flagship Scientific Consumer (`accelerated-cure` v2):** https://github.com/drakestapleton/accelerated-cure
 

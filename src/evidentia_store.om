@@ -216,19 +216,125 @@ text tOutReject            "OMEV02_STORAGE_REJECT rc="
 text tOutEmitOk            "OMEV02_FIXTURE_EMITTED bytes="
 text tOutRtOk              "OMEV02_ROUNDTRIP_PASS bytes="
 text tOutStHdr             "=== OMEV02 STORAGE SELFTEST ===\n"
-text tOutStFixOk           "[STAGE 1] 4/4 fixtures roundtrip (mapnew + pread, byte-exact + Merkle match): PASS\n"
+text tOutStFixOk           "[STAGE 1] 4/4 fixtures roundtrip (default + pread, byte-exact + Merkle match): PASS\n"
 text tOutStScaleOk         "[STAGE 2] 100000-expression dynamic arena encode+decode+Merkle: PASS bytes="
-text tOutStMapOk           "[STAGE 3] 200 sequential mapnew/mapread/mapdrop cycles: PASS mapnew_ok="
+text tOutStMapOk           "[STAGE 3] 200 sequential reads: PASS mapnew_ok="
 text tOutStMapFb           " pread_fallback="
 text tOutStNegOk           "[STAGE 4] 11/11 adversarial negative controls: PASS\n"
 text tOutStPass            "OMEV02_SELFTEST: PASS\n"
 text tOutStFail            "OMEV02_SELFTEST: FAIL stage="
 text tOutRc                " rc="
 text tOutNegOk             "OMEV02_NEG_CONTROL rc="
-text tOutUsage             "usage: evidentia_store <emit-fixture|inspect|roundtrip|selftest|--neg-*>\n"
+text tOutUsage             "usage: evidentia_store <author SRC NEW [BASE]|assemble DAG NEW|disassemble FILE|goals FILE|emit-fixture|inspect|roundtrip|selftest|--neg-*>\n"
 text tTmpMapPath           "/tmp/omev02_st_map200.omev2"
 text tTmpFixPath           "/tmp/omev02_st_fix.omev2"
 text tNl                   "\n"
+
+note Source input and the explicit stack of the untrusted proof elaborator.
+const P_BAD                uint 0xffffffff
+const P_LIMIT              ulong 134217728
+global pSrc                uchar *
+global pSize               ulong 1
+global pPos                ulong 1
+global pStart              ulong 1
+global pCount              ulong 1
+global pLine               ulong 1
+global pFault              ulong 1
+global pParts              uint 512
+global pStack              uint 1024
+global pTerm               uint 1024
+global pBind               uint 1024
+global pDomain             uint 1024
+global pLocal              uint 1024
+global pIntroTy            uint 1024
+global pConj               uint 1024
+global pChecks             ulong 1
+global pReplacements       ulong 1
+global pBaseDecls          ulong 1
+global pSeen               uchar *
+global pDepth              ulong 1
+global pParams             uint 64
+global pParamsN            ulong 1
+global pFamily             uint 3
+global pCasePi             uint 8
+global pCaseCount          ulong 8
+global pCaseCtor           uint 256
+global pCaseRec            uint 8
+global pCaseRow            uint 256
+global pcLib               uint 16
+global pcPath              uint 128
+global pcSide              ulong 128
+global pcResult            uint 2
+global pcHashed            ulong 3
+text pcTactic              "poly"
+text pcNamespace           "Count"
+text pcPlus                "plus"
+text pcTimes               "times"
+text pcSame                "same"
+text pcTrans               "trans"
+text pcSym                 "sym"
+text pcLeft                "liftLeft"
+text pcRight               "liftRight"
+text pcComm                "comm"
+text pcTimesComm           "timesComm"
+text pcAssoc               "assoc"
+text pcTimesAssoc          "timesAssoc"
+text pcSwap                "swap"
+text pcTimesSwap           "timesSwap"
+text pcAddTimes            "addTimes"
+text pcTimesAdd            "timesAdd"
+text pCmdDump              "disassemble"
+text pCmdAsm               "assemble"
+text pCmdAuth              "author"
+text pCmdGoals             "goals"
+text pHeader               "dag2"
+text pBytes                "bytes"
+text pName                 "name"
+text pLevel                "level"
+text pArgs                 "levels"
+text pBvar                 "bvar"
+text pSort                 "sort"
+text pConst                "const"
+text pApp                  "app"
+text pFun                  "fun"
+text pForall               "forall"
+text pLet                  "let"
+text pProj                 "proj"
+text pNat                  "nat"
+text pStr                  "str"
+text pData                 "meta"
+text pAxiom                "axiom"
+text pDef                  "def"
+text pThm                  "theorem"
+text pOpaque               "opaque"
+text pQuot                 "quot"
+text pInd                  "inductive"
+text pRecursive            "recursive"
+text pRecK                 "recK"
+text pCtor                 "ctor"
+text pRec                  "rec"
+text pProp                 "Prop"
+text pType                 "Type"
+text pSortAt               "Sort"
+text pLpar                 "("
+text pRpar                 ")"
+text pBy                   "by"
+text pIntro                "intro"
+text pExact                "exact"
+text pRfl                  "rfl"
+text pAndRfl               "split_rfl"
+text pCases                "cases"
+text pEqKey                "Eq"
+text pReflKey              "refl"
+text pAndKey               "And"
+text pReplace              "reprove"
+text pRequire              "goal"
+text pComment              " ; "
+text pDone                 "OMEV02_ENCODED_UNCHECKED decls="
+text pFail                 "OMEV02_SOURCE_REJECT line="
+text pGoal                 "goal "
+text pChecksOut            " goals="
+text pReplOut              " replacements="
 
 note =========================================================================
 note Buffered Stdout Helpers
@@ -900,6 +1006,7 @@ fn load_file_pread fd int sz ulong to ulong
   ret ST_OK
 end
 
+note LINUX_MAP_BEGIN
 fn load_file_mapnew fd int sz ulong to ulong
   if ge get gActiveMaps 0 MAP_ACTIVE_CAP
     ret ST_ERR_RESOURCE
@@ -942,6 +1049,7 @@ fn load_file_mapnew fd int sz ulong to ulong
   ret ST_OK
 end
 
+note LINUX_MAP_END
 fn load_pathA_to_gRaw forcePread ulong to ulong
   plen = get pathALen 0
   fdl = fopen pathA 0 plen 0 0
@@ -961,6 +1069,7 @@ fn load_pathA_to_gRaw forcePread ulong to ulong
     z = fclose fd
     ret rc
   end
+  note LINUX_MAP_BEGIN
   if eq forcePread 0
     if gt sz 0
       mrc = load_file_mapnew fd sz
@@ -970,14 +1079,15 @@ fn load_pathA_to_gRaw forcePread ulong to ulong
       end
     end
   end
+  note LINUX_MAP_END
   prc = load_file_pread fd sz
   z = fclose fd
   ret prc
 end
 
-fn write_gEnc_to_pathB to ulong
+fn write_encoded flags int to ulong
   plen = get pathBLen 0
-  fdl = fopen pathB 0 plen 577 420
+  fdl = fopen pathB 0 plen flags 420
   if lt fdl 0
     ret ST_ERR_INTERNAL
   end
@@ -1002,6 +1112,10 @@ fn write_gEnc_to_pathB to ulong
   end
   z = fclose fd
   ret ST_OK
+end
+
+fn write_gEnc_to_pathB to ulong
+  ret write_encoded 577
 end
 
 fn write_gEnc_to_text p view uchar * to ulong
@@ -2478,6 +2592,7 @@ fn st_stage_map200 to ulong
   mapOk = ulong 0
   preadFb = ulong 0
   for cyc ulong 200
+    note LINUX_MAP_BEGIN
     h = mapnew fd ulong 0 sz 1 2
     if ge h 0
       n = mapread h ulong 0 ioChunk 0 8
@@ -2487,14 +2602,15 @@ fn st_stage_map200 to ulong
         ret ST_ERR_INTERNAL
       end
       mapOk = add mapOk 1
-    else
-      n = pread fd ioChunk 0 8 long 0
-      if or ne n 8 or ne get ioChunk 0 uchar 79 ne get ioChunk 5 uchar 50
-        z = fclose fd
-        ret ST_ERR_INTERNAL
-      end
-      preadFb = add preadFb 1
+      continue
     end
+    note LINUX_MAP_END
+    n = pread fd ioChunk 0 8 long 0
+    if or ne n 8 or ne get ioChunk 0 uchar 79 ne get ioChunk 5 uchar 50
+      z = fclose fd
+      ret ST_ERR_INTERNAL
+    end
+    preadFb = add preadFb 1
   end
   z = fclose fd
   ostr tOutStMapOk
@@ -2733,6 +2849,1778 @@ fn match_neg_flag alen ulong to ulong
   ret 0
 end
 
+note =========================================================================
+note OMEV02 source. The store never admits a proof. Only the separate kernel can.
+note =========================================================================
+
+fn p_load idx ulong to ulong
+  n = argread idx pathA 0 512
+  if or le n 0 ge n 512
+    ret ST_ERR_MALFORMED
+  end
+  put pathALen 0 ulong n
+  ret load_pathA_to_gRaw 1
+end
+
+fn p_source to ulong
+  rc = p_load 2
+  if ne rc ST_OK
+    ret rc
+  end
+  n = get gRawLen 0
+  if or eq n 0 gt n P_LIMIT
+    ret ST_ERR_MALFORMED
+  end
+  grown = enlarge pSrc add n 1
+  if lt grown 0
+    ret ST_ERR_RESOURCE
+  end
+  for i ulong n bound 134217728
+    c = get gRaw i
+    if eq c uchar 0
+      ret ST_ERR_MALFORMED
+    end
+    put pSrc i c
+  end
+  put pSrc n uchar 0
+  put pSize 0 n
+  put pPos 0 0
+  put pLine 0 1
+  put pFault 0 0
+  ret ST_OK
+end
+
+fn p_next to ulong
+  i = get pPos 0
+  n = get pSize 0
+  comment = ulong 0
+  while lt i n bound 134217728
+    c = get pSrc i
+    if eq c uchar 59
+      comment = 1
+    end
+    if eq c uchar 10
+      comment = 0
+      put pLine 0 add get pLine 0 1
+    end
+    if and eq comment 0 gt c uchar 32
+      break
+    end
+    i = add i 1
+  end
+  put pStart 0 i
+  if ge i n
+    put pPos 0 n
+    put pCount 0 0
+    ret 0
+  end
+  c = get pSrc i
+  i = add i 1
+  if and ne c uchar 40 ne c uchar 41
+    while lt i n bound 134217728
+      c = get pSrc i
+      if or le c uchar 32 or eq c uchar 40 or eq c uchar 41 eq c uchar 59
+        break
+      end
+      i = add i 1
+    end
+  end
+  put pPos 0 i
+  put pCount 0 sub i get pStart 0
+  ret 1
+end
+
+fn p_is s view uchar * to ulong
+  if ne len s get pCount 0
+    ret 0
+  end
+  for j ulong len s bound 128
+    if ne get pSrc add get pStart 0 j get s j
+      ret 0
+    end
+  end
+  ret 1
+end
+
+fn p_need s view uchar * to ulong
+  if eq p_next 0
+    ret 0
+  end
+  ret p_is s
+end
+
+fn p_number start ulong n ulong to ulong
+  if or eq n 0 gt n 20
+    put pFault 0 1
+    ret 0
+  end
+  v = ulong 0
+  for j ulong n bound 20
+    c = ulong get pSrc add start j
+    if or lt c 48 gt c 57
+      put pFault 0 1
+      ret 0
+    end
+    if gt v div sub ulong 0xffffffffffffffff sub c 48 10
+      put pFault 0 1
+      ret 0
+    end
+    v = add mul v 10 sub c 48
+  end
+  ret v
+end
+
+fn p_num to ulong
+  if eq p_next 0
+    put pFault 0 1
+    ret 0
+  end
+  ret p_number get pStart 0 get pCount 0
+end
+
+fn p_word to uint
+  v = p_num
+  if gt v 4294967295
+    put pFault 0 1
+    ret uint 0
+  end
+  ret uint v
+end
+
+fn p_hex c uchar to ulong
+  if and ge c uchar 48 le c uchar 57
+    ret sub ulong c 48
+  end
+  if and ge c uchar 97 le c uchar 102
+    ret sub ulong c 87
+  end
+  put pFault 0 1
+  ret 0
+end
+
+fn p_outnum n ulong to void
+  oput uchar 32
+  odec n
+end
+
+fn p_label nm uint to ulong
+  i = ulong nm
+  depth = ulong 0
+  while gt i 0 bound 512
+    put pParts depth uint i
+    depth = add depth 1
+    i = ulong get gNmPar i
+  end
+  if ne i 0
+    ret ST_ERR_RESOURCE
+  end
+  while gt depth 0 bound 512
+    depth = sub depth 1
+    seg = ulong get pParts depth
+    start = get gNmA seg
+    if eq get gNmKind seg NAME_NUM
+      oput uchar 35
+      odec start
+    else
+      n = get gNmB seg
+      for j ulong n bound 100000000
+        c = get gBlob add start j
+        if or le c uchar 32 or eq c uchar 46 or eq c uchar 35 or eq c uchar 37 eq c uchar 59
+          oput uchar 37
+          ohex_byte c
+        else
+          oput c
+        end
+      end
+    end
+    if gt depth 0
+      oput uchar 46
+    end
+  end
+  ret ST_OK
+end
+
+fn p_goals to ulong
+  for d ulong get hNDecls 0 bound 10000000
+    if eq get gDcKind d DECL_THEOREM
+      ostr pGoal
+      rc = p_label get gDcNm d
+      if ne rc ST_OK
+        ret rc
+      end
+      oput uchar 32
+      off = mul ulong get gDcTy d 32
+      for j ulong 32
+        ohex_byte get gExH add off j
+      end
+      oput uchar 10
+    end
+  end
+  ret ST_OK
+end
+
+note The textual DAG uses the same field order as the binary records.
+note An opcode is the first word of each expression or declaration.
+fn p_opcode tag uint input uint name view uchar * to uint
+  if eq input 0
+    if eq p_is name 1
+      ret tag
+    end
+  else
+    if eq input tag
+      ostr name
+      ret tag
+    end
+  end
+  ret uint 0
+end
+
+fn p_op k uint isDecl ulong to uint
+  if eq isDecl 0
+    op = p_opcode EX2_BVAR k pBvar
+    op = or op p_opcode EX2_SORT k pSort
+    op = or op p_opcode EX2_CONST k pConst
+    op = or op p_opcode EX2_APP k pApp
+    op = or op p_opcode EX2_LAM k pFun
+    op = or op p_opcode EX2_FORALL k pForall
+    op = or op p_opcode EX2_LET k pLet
+    op = or op p_opcode EX2_PROJ k pProj
+    op = or op p_opcode EX2_NAT_LIT k pNat
+    op = or op p_opcode EX2_STR_LIT k pStr
+    ret or op p_opcode EX2_MDATA k pData
+  end
+  op = p_opcode DECL_AXIOM k pAxiom
+  op = or op p_opcode DECL_DEF k pDef
+  op = or op p_opcode DECL_THEOREM k pThm
+  op = or op p_opcode DECL_OPAQUE k pOpaque
+  op = or op p_opcode DECL_QUOT k pQuot
+  op = or op p_opcode DECL_IND k pInd
+  op = or op p_opcode DECL_CTOR k pCtor
+  ret or op p_opcode DECL_REC k pRec
+end
+
+fn p_dump to ulong
+  if ne get hNImports 0 0
+    ret ST_ERR_UNSUPPORTED
+  end
+  ostr pHeader
+  p_outnum get hFeatMask 0
+  p_outnum get hAxMask 0
+  p_outnum get hNBlobs 0
+  p_outnum get hNNames 0
+  p_outnum get hNLevels 0
+  p_outnum get hNLvlLists 0
+  p_outnum get hNExprs 0
+  p_outnum get hNDecls 0
+  oput uchar 10
+  for j ulong get hNBlobs 0 bound 100000000
+    if eq and j 31 0
+      ostr pBytes
+      oput uchar 32
+    end
+    ohex_byte get gBlob j
+    if or eq and j 31 31 eq add j 1 get hNBlobs 0
+      oput uchar 10
+    end
+  end
+  for i ulong get hNNames 0 bound 10000000
+    ostr pName
+    p_outnum ulong get gNmKind i
+    p_outnum ulong get gNmPar i
+    p_outnum get gNmA i
+    p_outnum get gNmB i
+    if gt i 0
+      ostr pComment
+      rc = p_label uint i
+      if ne rc ST_OK
+        ret rc
+      end
+    end
+    oput uchar 10
+  end
+  for i ulong get hNLevels 0 bound 10000000
+    ostr pLevel
+    p_outnum ulong get gLvKind i
+    p_outnum ulong get gLvA i
+    p_outnum ulong get gLvB i
+    oput uchar 10
+  end
+  for i ulong get hNLvlLists 0 bound 10000000
+    ostr pArgs
+    p_outnum ulong get gLl i
+    oput uchar 10
+  end
+  for i ulong get hNExprs 0 bound 10000000
+    k = p_op get gExKind i 0
+    if eq k uint 0
+      ret ST_ERR_MALFORMED
+    end
+    p_outnum ulong get gExFlags i
+    p_outnum ulong get gExA i
+    p_outnum ulong get gExB i
+    p_outnum ulong get gExC i
+    p_outnum ulong get gExD i
+    oput uchar 10
+  end
+  for i ulong get hNDecls 0 bound 10000000
+    k = p_op get gDcKind i 1
+    if eq k uint 0
+      ret ST_ERR_MALFORMED
+    end
+    p_outnum ulong get gDcFlags i
+    p_outnum ulong get gDcNm i
+    p_outnum ulong get gDcLpOff i
+    p_outnum ulong get gDcLpLen i
+    p_outnum ulong get gDcTy i
+    p_outnum ulong get gDcVal i
+    p_outnum ulong get gDcAuxA i
+    p_outnum ulong get gDcAuxB i
+    p_outnum ulong get gDcAuxC i
+    p_outnum ulong get gDcAuxD i
+    ostr pComment
+    rc = p_label get gDcNm i
+    if ne rc ST_OK
+      ret rc
+    end
+    oput uchar 10
+  end
+  ret ST_OK
+end
+
+fn p_header to ulong
+  if eq p_need pHeader 0
+    ret ST_ERR_MALFORMED
+  end
+  put hProfile 0 PROFILE_LEAN4_CIC
+  put hFeatMask 0 p_num
+  put hAxMask 0 p_num
+  if gt get hFeatMask 0 FEAT_ALLOWED_MASK
+    ret ST_ERR_UNSUPPORTED
+  end
+  if gt get hAxMask 0 AX_ALLOWED_MASK
+    ret ST_ERR_UNDECL_AX
+  end
+  put hNBlobs 0 ulong p_word
+  put hNNames 0 ulong p_word
+  put hNLevels 0 ulong p_word
+  put hNLvlLists 0 ulong p_word
+  put hNExprs 0 ulong p_word
+  put hNDecls 0 ulong p_word
+  put hNImports 0 0
+  put hFlags 0 uint 0
+  if or eq get hNNames 0 0 or eq get hNLevels 0 0 eq get hNExprs 0 0
+    ret ST_ERR_MALFORMED
+  end
+  if or gt get hNBlobs 0 100000000 gt get hNLvlLists 0 10000000
+    ret ST_ERR_RESOURCE
+  end
+  sz = calc_expected_len
+  if or gt sz P_LIMIT ne get pFault 0 0
+    ret ST_ERR_MALFORMED
+  end
+  rc = ensure_raw_cap sz
+  if ne rc ST_OK
+    ret rc
+  end
+  put gRawLen 0 sz
+  ret ST_OK
+end
+
+fn p_unpack_atoms to ulong
+  start = ulong 128
+  n = get hNBlobs 0
+  for j ulong n bound 100000000
+    if eq and j 31 0
+      if eq p_need pBytes 0
+        ret ST_ERR_MALFORMED
+      end
+      cnt = sub n j
+      if gt cnt 32
+        cnt = 32
+      end
+      if eq p_next 0
+        ret ST_ERR_MALFORMED
+      end
+      if ne get pCount 0 mul cnt 2
+        ret ST_ERR_MALFORMED
+      end
+    end
+    q = add get pStart 0 mul and j 31 2
+    a = p_hex get pSrc q
+    b = p_hex get pSrc add q 1
+    put gRaw add start j uchar add mul a 16 b
+  end
+  pad = and add n 7 ulong 0xfffffffffffffff8
+  for j ulong sub pad n bound 8
+    put gRaw add add start n j uchar 0
+  end
+  rc = decode_imports_blobs start
+  if ne rc ST_OK
+    ret rc
+  end
+  start = add start pad
+  pos = start
+  for i ulong get hNNames 0 bound 10000000
+    if eq p_need pName 0
+      ret ST_ERR_MALFORMED
+    end
+    raw_put_u32 pos p_word
+    raw_put_u32 add pos 4 p_word
+    raw_put_u64 add pos 8 p_num
+    raw_put_u64 add pos 16 p_num
+    pos = add pos 24
+  end
+  rc = decode_names start
+  if ne rc ST_OK
+    ret rc
+  end
+  start = pos
+  for i ulong get hNLevels 0 bound 10000000
+    if eq p_need pLevel 0
+      ret ST_ERR_MALFORMED
+    end
+    raw_put_u32 pos p_word
+    raw_put_u32 add pos 4 p_word
+    raw_put_u32 add pos 8 p_word
+    raw_put_u32 add pos 12 uint 0
+    pos = add pos 16
+  end
+  for i ulong get hNLvlLists 0 bound 10000000
+    if eq p_need pArgs 0
+      ret ST_ERR_MALFORMED
+    end
+    raw_put_u32 pos p_word
+    pos = add pos 4
+  end
+  ret decode_levels_and_lists start
+end
+
+fn p_assemble to ulong
+  rc = p_header
+  if ne rc ST_OK
+    ret rc
+  end
+  rc = p_unpack_atoms
+  if ne rc ST_OK
+    ret rc
+  end
+  nb = and add get hNBlobs 0 7 ulong 0xfffffffffffffff8
+  pos = add add 128 nb mul get hNNames 0 24
+  pos = add pos add mul get hNLevels 0 16 mul get hNLvlLists 0 4
+  start = pos
+  for i ulong get hNExprs 0 bound 10000000
+    if eq p_next 0
+      ret ST_ERR_MALFORMED
+    end
+    raw_put_u32 pos p_op uint 0 0
+    for j ulong 5
+      raw_put_u32 add pos mul add j 1 4 p_word
+    end
+    pos = add pos 24
+  end
+  rc = decode_exprs start
+  if ne rc ST_OK
+    ret rc
+  end
+  rc = ensure_dc_cap get hNDecls 0
+  if ne rc ST_OK
+    ret rc
+  end
+  for i ulong get hNDecls 0 bound 10000000
+    if eq p_next 0
+      ret ST_ERR_MALFORMED
+    end
+    raw_put_u32 pos p_op uint 0 1
+    for j ulong 10
+      raw_put_u32 add pos mul add j 1 4 p_word
+    end
+    for j ulong 5
+      raw_put_u32 add pos add 44 mul j 4 uint 0
+    end
+    rc = decode_one_decl i pos
+    if ne rc ST_OK
+      ret rc
+    end
+    pos = add pos 64
+  end
+  if or ne get pFault 0 0 ne p_next 0
+    ret ST_ERR_MALFORMED
+  end
+  ret ST_OK
+end
+
+note Native terms. New names use dotted components. Variables resolve to the
+note innermost binder and universes are explicit. All state is per invocation.
+fn p_segment par uint off ulong n ulong create ulong to uint
+  if or eq n 0 gt n 255
+    ret P_BAD
+  end
+  for j ulong n bound 255
+    c = ulong get pSrc add off j
+    letter = or and ge c 65 le c 90 and ge c 97 le c 122
+    digit = and gt j 0 and ge c 48 le c 57
+    if eq or letter or digit or eq c 95 eq c 39 0
+      ret P_BAD
+    end
+  end
+  nn = get hNNames 0
+  for i ulong nn bound 10000000
+    if and eq get gNmPar i par and eq get gNmKind i NAME_STR eq get gNmB i n
+      same = ulong 1
+      for j ulong n bound 255
+        if ne get gBlob add get gNmA i j get pSrc add off j
+          same = 0
+          break
+        end
+      end
+      if eq same 1
+        ret uint i
+      end
+    end
+  end
+  if or eq create 0 ge nn 10000000
+    ret P_BAD
+  end
+  b = get hNBlobs 0
+  if gt add b n 100000000
+    ret P_BAD
+  end
+  if ne ensure_nm_cap add nn 1 ST_OK
+    ret P_BAD
+  end
+  if ne ensure_blob_cap add b n ST_OK
+    ret P_BAD
+  end
+  for j ulong n bound 255
+    put gBlob add b j get pSrc add off j
+  end
+  put hNBlobs 0 add b n
+  put gNmKind nn NAME_STR
+  put gNmPar nn par
+  put gNmA nn b
+  put gNmB nn n
+  put hNNames 0 add nn 1
+  ret uint nn
+end
+
+fn p_find off ulong n ulong ch uchar to ulong
+  for j ulong n bound 4096
+    if eq get pSrc add off j ch
+      ret j
+    end
+  end
+  ret n
+end
+
+fn p_ident off ulong n ulong create ulong to uint
+  if or eq n 0 gt n 4096
+    ret P_BAD
+  end
+  cursor = off
+  stop = add off n
+  nm = uint 0
+  for j ulong 512
+    sz = p_find cursor sub stop cursor uchar 46
+    nm = p_segment nm cursor sz create
+    if eq nm P_BAD
+      ret P_BAD
+    end
+    cursor = add cursor sz
+    if eq cursor stop
+      ret nm
+    end
+    cursor = add cursor 1
+  end
+  ret P_BAD
+end
+
+fn p_lookup nm uint to uint
+  for j ulong get hNDecls 0 bound 10000000
+    if eq get gDcNm j nm
+      ret uint j
+    end
+  end
+  ret P_BAD
+end
+
+fn p_node k uint a uint b uint c uint to uint
+  i = get hNExprs 0
+  if ge i 10000000
+    ret P_BAD
+  end
+  r = add_expr k uint 0 a b c uint 0
+  if ne get hNExprs 0 add i 1
+    ret P_BAD
+  end
+  ret r
+end
+
+fn p_level off ulong n ulong intro ulong to uint
+  if or eq n 0 gt n 255
+    ret P_BAD
+  end
+  if ge get hNLevels 0 9999966
+    ret P_BAD
+  end
+  if ne ensure_lv_cap add get hNLevels 0 33 ST_OK
+    ret P_BAD
+  end
+  c = ulong get pSrc off
+  if and ge c 48 le c 57
+    v = p_number off n
+    if or gt v 32 ne intro 0
+      ret P_BAD
+    end
+    lid = uint 0
+    for j ulong v bound 32
+      lid = add_lvl LVL_SUCC lid uint 0
+    end
+    ret lid
+  end
+  nm = p_segment uint 0 off n intro
+  if eq nm P_BAD
+    ret P_BAD
+  end
+  for j ulong get pParamsN 0 bound 64
+    lid = get pParams j
+    if eq get gLvA ulong lid nm
+      if ne intro 0
+        ret P_BAD
+      end
+      ret lid
+    end
+  end
+  if eq intro 0
+    ret P_BAD
+  end
+  j = get pParamsN 0
+  if ge j 64
+    ret P_BAD
+  end
+  lid = add_lvl LVL_PARAM nm uint 0
+  put pParams j lid
+  put pParamsN 0 add j 1
+  ret lid
+end
+
+fn p_universes n ulong intro ulong to ulong
+  if eq n get pCount 0
+    ret ST_OK
+  end
+  if ge get hNLvlLists 0 9999936
+    ret ST_ERR_RESOURCE
+  end
+  if ne ensure_ll_cap add get hNLvlLists 0 64 ST_OK
+    ret ST_ERR_RESOURCE
+  end
+  cursor = add add get pStart 0 n 1
+  stop = get pPos 0
+  for j ulong 64
+    sz = p_find cursor sub stop cursor uchar 44
+    lv = p_level cursor sz intro
+    if eq lv P_BAD
+      ret ST_ERR_MALFORMED
+    end
+    q = add_ll lv
+    cursor = add cursor sz
+    if eq cursor stop
+      put hFeatMask 0 or get hFeatMask 0 1
+      ret ST_OK
+    end
+    cursor = add cursor 1
+  end
+  ret ST_ERR_RESOURCE
+end
+
+fn p_literal off ulong n ulong to uint
+  v = p_number off n
+  if ne get pFault 0 0
+    ret P_BAD
+  end
+  start = get hNBlobs 0
+  if gt start 99999992
+    ret P_BAD
+  end
+  while gt v 0 bound 8
+    if eq add_blob_byte uchar and v 255 ulong 0xffffffffffffffff
+      ret P_BAD
+    end
+    v = shr v 8
+  end
+  put hFeatMask 0 or get hFeatMask 0 32
+  ret p_node EX2_NAT_LIT uint start uint sub get hNBlobs 0 start uint 0
+end
+
+fn p_atom to uint
+  off = get pStart 0
+  n = get pCount 0
+  if or eq n 0 gt n 4096
+    ret P_BAD
+  end
+  c = get pSrc off
+  if and ge c uchar 48 le c uchar 57
+    ret p_literal off n
+  end
+  if eq p_is pProp 1
+    ret p_node EX2_SORT uint 0 uint 0 uint 0
+  end
+  if eq p_is pType 1
+    if ge get hNLevels 0 10000000
+      ret P_BAD
+    end
+    lv = add_lvl LVL_SUCC uint 0 uint 0
+    if eq lv uint 0
+      ret P_BAD
+    end
+    ret p_node EX2_SORT lv uint 0 uint 0
+  end
+  sz = p_find off n uchar 64
+  if lt sz n
+    put pCount 0 sz
+    sortFlag = p_is pSortAt
+    put pCount 0 n
+    if eq sortFlag 1
+      lv = p_level add add off sz 1 sub sub n sz 1 0
+      if eq lv P_BAD
+        ret P_BAD
+      end
+      ret p_node EX2_SORT lv uint 0 uint 0
+    end
+  end
+  nm = p_ident off sz 0
+  if eq nm P_BAD
+    ret P_BAD
+  end
+  depth = get pDepth 0
+  for j ulong depth bound 1024
+    if eq get pLocal sub sub depth 1 j nm
+      if ne n sz
+        ret P_BAD
+      end
+      ret p_node EX2_BVAR uint j uint 0 uint 0
+    end
+  end
+  di = p_lookup nm
+  if eq di P_BAD
+    ret P_BAD
+  end
+  lpo = get hNLvlLists 0
+  if ne p_universes sz 0 ST_OK
+    ret P_BAD
+  end
+  cnt = sub get hNLvlLists 0 lpo
+  if ne cnt ulong get gDcLpLen ulong di
+    ret P_BAD
+  end
+  ret p_node EX2_CONST nm uint lpo uint cnt
+end
+
+fn p_open frame ulong to ulong
+  k = EX2_APP
+  pos = get pPos 0
+  line = get pLine 0
+  if eq p_next 0
+    ret ST_ERR_MALFORMED
+  end
+  if eq p_is pFun 1
+    k = EX2_LAM
+  end
+  if eq p_is pForall 1
+    k = EX2_FORALL
+  end
+  put pStack frame k
+  put pTerm frame P_BAD
+  put pDomain frame P_BAD
+  if eq k EX2_APP
+    put pPos 0 pos
+    put pLine 0 line
+    ret ST_OK
+  end
+  if eq p_next 0
+    ret ST_ERR_MALFORMED
+  end
+  nm = p_segment uint 0 get pStart 0 get pCount 0 1
+  if eq nm P_BAD
+    ret ST_ERR_MALFORMED
+  end
+  put pBind frame nm
+  ret ST_OK
+end
+
+fn p_accept frame ulong e uint to ulong
+  k = get pStack frame
+  prev = get pTerm frame
+  if eq k EX2_APP
+    if eq prev P_BAD
+      put pTerm frame e
+    else
+      r = p_node EX2_APP prev e uint 0
+      if eq r P_BAD
+        ret ST_ERR_RESOURCE
+      end
+      put pTerm frame r
+    end
+    ret ST_OK
+  end
+  if eq get pDomain frame P_BAD
+    depth = get pDepth 0
+    if ge depth 1024
+      ret ST_ERR_RESOURCE
+    end
+    put pLocal depth get pBind frame
+    put pDepth 0 add depth 1
+    put pDomain frame e
+    ret ST_OK
+  end
+  if ne prev P_BAD
+    ret ST_ERR_MALFORMED
+  end
+  put pTerm frame e
+  ret ST_OK
+end
+
+fn p_parse to uint
+  sp = ulong 0
+  for step ulong 10000000
+    if eq p_next 0
+      ret P_BAD
+    end
+    if eq p_is pLpar 1
+      if ge sp 1024
+        ret P_BAD
+      end
+      if ne p_open sp ST_OK
+        ret P_BAD
+      end
+      sp = add sp 1
+      continue
+    end
+    e = P_BAD
+    if eq p_is pRpar 1
+      if eq sp 0
+        ret P_BAD
+      end
+      sp = sub sp 1
+      e = get pTerm sp
+      if eq e P_BAD
+        ret P_BAD
+      end
+      k = get pStack sp
+      if ne k EX2_APP
+        put pDepth 0 sub get pDepth 0 1
+        e = p_node k get pBind sp get pDomain sp e
+      end
+    else
+      e = p_atom
+    end
+    if eq e P_BAD
+      ret P_BAD
+    end
+    if eq sp 0
+      ret e
+    end
+    if ne p_accept sub sp 1 e ST_OK
+      ret P_BAD
+    end
+  end
+  ret P_BAD
+end
+
+fn p_builtin par uint txt view uchar * to uint
+  for i ulong get hNNames 0 bound 10000000
+    if and eq get gNmKind i NAME_STR and eq get gNmPar i par eq get gNmB i len txt
+      ok = ulong 1
+      for j ulong len txt bound 128
+        if ne get gBlob add get gNmA i j get txt j
+          ok = 0
+        end
+      end
+      if eq ok 1
+        ret uint i
+      end
+    end
+  end
+  ret P_BAD
+end
+
+fn p_apply f uint x uint to uint
+  if or eq f P_BAD eq x P_BAD
+    ret P_BAD
+  end
+  ret p_node EX2_APP f x uint 0
+end
+
+note rfl is a request to construct Eq.refl at the left side. Definitional
+note equality with the right side remains entirely the kernel's obligation.
+fn p_refl target uint to uint
+  if ne get gExKind ulong target EX2_APP
+    ret P_BAD
+  end
+  left = ulong get gExA ulong target
+  if ne get gExKind left EX2_APP
+    ret P_BAD
+  end
+  ty = ulong get gExA left
+  if ne get gExKind ty EX2_APP
+    ret P_BAD
+  end
+  h = ulong get gExA ty
+  if or ne get gExKind h EX2_CONST ne get gExC h uint 1
+    ret P_BAD
+  end
+  eqId = p_builtin uint 0 pEqKey
+  if ne get gExA h eqId
+    ret P_BAD
+  end
+  refl = p_builtin eqId pReflKey
+  if eq refl P_BAD
+    ret P_BAD
+  end
+  f = p_node EX2_CONST refl get gExB h uint 1
+  f = p_apply f get gExB ty
+  ret p_apply f get gExB left
+end
+
+fn p_split_refl target uint to uint
+  andId = p_builtin uint 0 pAndKey
+  introId = p_builtin andId pIntro
+  if or eq andId P_BAD eq introId P_BAD
+    ret P_BAD
+  end
+  ctor = p_node EX2_CONST introId uint 0 uint 0
+  goal = ulong target
+  sp = ulong 0
+  while lt sp 1024 bound 1024
+    if ne get gExKind goal EX2_APP
+      break
+    end
+    pr = ulong get gExA goal
+    if ne get gExKind pr EX2_APP
+      break
+    end
+    h = ulong get gExA pr
+    if or ne get gExKind h EX2_CONST ne get gExA h andId
+      break
+    end
+    lhs = get gExB pr
+    rhs = get gExB goal
+    head = p_apply ctor lhs
+    head = p_apply head rhs
+    head = p_apply head p_refl lhs
+    if eq head P_BAD
+      ret P_BAD
+    end
+    put pConj sp head
+    sp = add sp 1
+    goal = ulong rhs
+  end
+  proof = p_refl uint goal
+  while gt sp 0 bound 1024
+    sp = sub sp 1
+    proof = p_apply get pConj sp proof
+  end
+  ret proof
+end
+
+note Exhaustive elimination of finite, nullary constructor types. Build a
+note dependent recursor tree, with a separate definitional equality at each
+note leaf. No Boolean evaluation or proof by lookup enters the kernel.
+fn p_case_domain depth ulong pi_ uint to ulong
+  dom = ulong get gExB ulong pi_
+  if or ne get gExKind dom EX2_CONST ne get gExC dom uint 0
+    ret 0
+  end
+  nm = get gExA dom
+  di = ulong p_lookup nm
+  if ge di get hNDecls 0
+    ret 0
+  end
+  if or ne get gDcKind di DECL_IND ne get gDcLpLen di uint 0
+    ret 0
+  end
+  if or ne get gDcAuxA di uint 0 ne get gDcAuxB di uint 0
+    ret 0
+  end
+  cnt = ulong get gDcAuxD di
+  if or eq cnt 0 gt cnt 32
+    ret 0
+  end
+  ro = p_builtin nm pRec
+  if eq ro P_BAD
+    ret 0
+  end
+  ri = ulong p_lookup ro
+  if ge ri get hNDecls 0
+    ret 0
+  end
+  if or ne get gDcKind ri DECL_REC ne get gDcLpLen ri uint 1
+    ret 0
+  end
+  if ge get hNLvlLists 0 10000000
+    ret 0
+  end
+  if ne ensure_ll_cap add get hNLvlLists 0 1 ST_OK
+    ret 0
+  end
+  lpo = add_ll uint 0
+  rec_ = p_node EX2_CONST ro lpo uint 1
+  if eq rec_ P_BAD
+    ret 0
+  end
+  put pCaseRec depth rec_
+  put pCasePi depth pi_
+  put pCaseCount depth cnt
+  found = ulong 0
+  for i ulong get hNDecls 0 bound 10000000
+    if and eq get gDcKind i DECL_CTOR eq get gDcAuxA i nm
+      if or ne get gDcAuxD i uint 0 ne ulong get gDcAuxB i found
+        ret 0
+      end
+      if ge found cnt
+        ret 0
+      end
+      ctor = p_node EX2_CONST get gDcNm i uint 0 uint 0
+      if eq ctor P_BAD
+        ret 0
+      end
+      put pCaseCtor add mul depth 32 found ctor
+      found = add found 1
+    end
+  end
+  if ne found cnt
+    ret 0
+  end
+  ret cnt
+end
+
+note Close over the original binder types before specialization. Thus no
+note textual substitution, index shifting or assumption about variable names.
+fn p_case_close body uint depth ulong to uint
+  e = body
+  for j ulong depth bound 8
+    pi_ = ulong get pCasePi sub sub depth 1 j
+    if eq e P_BAD
+      ret P_BAD
+    end
+    e = p_node EX2_LAM get gExA pi_ get gExB pi_ e
+  end
+  ret e
+end
+
+fn p_case_apply f uint depth ulong pos ulong size ulong to uint
+  e = f
+  step = size
+  for j ulong depth bound 8
+    radix = get pCaseCount j
+    step = div step radix
+    digit = rem div pos step radix
+    e = p_apply e get pCaseCtor add mul j 32 digit
+  end
+  ret e
+end
+
+fn p_cases ty uint to uint
+  d = ulong 0
+  n = ulong 1
+  t = ty
+  while eq get gExKind ulong t EX2_FORALL bound 9
+    if ge d 8
+      ret P_BAD
+    end
+    radix = p_case_domain d t
+    n = mul n radix
+    if or eq n 0 gt n 256
+      ret P_BAD
+    end
+    t = get gExC ulong t
+    d = add d 1
+  end
+  if eq d 0
+    ret P_BAD
+  end
+  leaf = p_refl t
+  if eq leaf P_BAD
+    leaf = p_split_refl t
+  end
+  lam = p_case_close leaf d
+  if eq lam P_BAD
+    ret P_BAD
+  end
+  for j ulong n bound 256
+    put pCaseRow j p_case_apply lam d j n
+  end
+  while gt d 0 bound 8
+    pi_ = ulong get pCasePi sub d 1
+    motive = p_case_close get gExC pi_ d
+    d = sub d 1
+    radix = get pCaseCount d
+    n = div n radix
+    for j ulong n bound 256
+      specialized = p_case_apply motive d j n
+      proof = p_apply get pCaseRec d specialized
+      for k ulong radix bound 32
+        proof = p_apply proof get pCaseRow add mul j radix k
+      end
+      if eq proof P_BAD
+        ret P_BAD
+      end
+      put pCaseRow j proof
+    end
+  end
+  ret get pCaseRow 0
+end
+
+note Proof-producing polynomial rearrangement. Distribution, association
+note and sorting each emit an application of a checked library theorem.
+note Hashes select an ordering only. Even the last equality of normal forms
+note must be established by the independent kernel's definitional equality.
+fn pc_link ns uint slot ulong key view uchar * to void
+  nm = p_builtin ns key
+  put pcLib slot P_BAD
+  if eq nm P_BAD
+    ret
+  end
+  di = p_lookup nm
+  if eq di P_BAD
+    ret
+  end
+  if ne get gDcLpLen ulong di uint 0
+    ret
+  end
+  put pcLib slot p_node EX2_CONST nm uint 0 uint 0
+end
+
+fn pc_link_library to bool
+  if ne get pcLib 1 uint 0
+    ret ne get pcLib 1 P_BAD
+  end
+  ns = p_builtin uint 0 pcNamespace
+  if eq ns P_BAD
+    ret false
+  end
+  pc_link ns 1 pcPlus
+  pc_link ns 2 pcTimes
+  pc_link ns 3 pcSame
+  pc_link ns 4 pcTrans
+  pc_link ns 5 pcSym
+  pc_link ns 6 pcLeft
+  pc_link ns 7 pcRight
+  pc_link ns 8 pcComm
+  pc_link ns 9 pcTimesComm
+  pc_link ns 10 pcAssoc
+  pc_link ns 11 pcTimesAssoc
+  pc_link ns 12 pcSwap
+  pc_link ns 13 pcTimesSwap
+  pc_link ns 14 pcAddTimes
+  pc_link ns 15 pcTimesAdd
+  for i ulong 15
+    if eq get pcLib add i 1 P_BAD
+      ret false
+    end
+  end
+  ret true
+end
+
+fn pc_hash_new to void
+  i = get pcHashed 0
+  while lt i get hNNames 0 bound 10000000
+    hash_name i
+    i = add i 1
+  end
+  put pcHashed 0 i
+  i = get pcHashed 1
+  while lt i get hNLevels 0 bound 10000000
+    hash_level i
+    i = add i 1
+  end
+  put pcHashed 1 i
+  i = get pcHashed 2
+  while lt i get hNExprs 0 bound 10000000
+    hash_expr i
+    i = add i 1
+  end
+  put pcHashed 2 i
+end
+
+fn pc_gt x uint y uint to bool
+  pc_hash_new
+  for j ulong 32
+    a = get gExH add mul ulong x 32 j
+    b = get gExH add mul ulong y 32 j
+    if ne a b
+      ret gt a b
+    end
+  end
+  ret false
+end
+
+fn pc_kind e uint to ulong
+  if ne get gExKind ulong e EX2_APP
+    ret 0
+  end
+  f = ulong get gExA ulong e
+  if ne get gExKind f EX2_APP
+    ret 0
+  end
+  k = ulong get gExA f
+  if ne get gExKind k EX2_CONST
+    ret 0
+  end
+  for j ulong 2
+    if eq get gExA k get gExA ulong get pcLib add j 1
+      ret add j 1
+    end
+  end
+  ret 0
+end
+
+fn pc_l e uint to uint
+  ret get gExB ulong get gExA ulong e
+end
+
+fn pc_r e uint to uint
+  ret get gExB ulong e
+end
+
+fn pc_two k ulong a uint b uint to uint
+  ret p_apply p_apply get pcLib k a b
+end
+
+fn pc_three k ulong a uint b uint c uint to uint
+  ret p_apply pc_two k a b c
+end
+
+fn pc_chain a uint b uint c uint ab uint bc uint to uint
+  ret p_apply p_apply pc_three 4 a b c ab bc
+end
+
+fn pc_changed e uint witness uint to ulong
+  if or eq e P_BAD eq witness P_BAD
+    ret 2
+  end
+  put pcResult 0 e
+  put pcResult 1 witness
+  ret 1
+end
+
+fn pc_rewrite e uint op ulong to ulong
+  a = pc_l e
+  b = pc_r e
+  la = pc_kind a
+  lb = pc_kind b
+  if and eq op 2 eq la 1
+    x = pc_l a
+    y = pc_r a
+    val = pc_two 1 pc_two 2 x b pc_two 2 y b
+    ret pc_changed val pc_three 14 x y b
+  end
+  if and eq op 2 eq lb 1
+    x = pc_l b
+    y = pc_r b
+    val = pc_two 1 pc_two 2 a x pc_two 2 a y
+    ret pc_changed val pc_three 15 a x y
+  end
+  if eq la op
+    x = pc_l a
+    y = pc_r a
+    val = pc_two op x pc_two op y b
+    ret pc_changed val pc_three add 9 op x y b
+  end
+  if eq lb op
+    x = pc_l b
+    y = pc_r b
+    if pc_gt a x
+      val = pc_two op x pc_two op a y
+      ret pc_changed val pc_three add 11 op a x y
+    end
+    ret 0
+  end
+  if pc_gt a b
+    ret pc_changed pc_two op b a pc_two add 7 op a b
+  end
+  ret 0
+end
+
+note Lift a single local rewrite under the operators on its path to the root.
+fn pc_lift depth ulong to ulong
+  for j ulong depth bound 128
+    i = sub sub depth 1 j
+    e = get pcPath i
+    op = pc_kind e
+    nextE = get pcResult 0
+    pr = get pcResult 1
+    if eq get pcSide i 1
+      f = pc_three 6 get pcLib op pc_l e nextE
+      w = p_apply p_apply f pc_r e pr
+      if ne pc_changed pc_two op nextE pc_r e w 1
+        ret 2
+      end
+    else
+      f = pc_three 7 get pcLib op pc_r e nextE
+      w = p_apply p_apply f pc_l e pr
+      if ne pc_changed pc_two op pc_l e nextE w 1
+        ret 2
+      end
+    end
+  end
+  ret 1
+end
+
+fn pc_step root uint to ulong
+  d = ulong 0
+  put pcPath d root
+  put pcSide d 0
+  for i ulong 8192
+    e = get pcPath d
+    op = pc_kind e
+    if ne op 0
+      side = get pcSide d
+      if lt side 2
+        if ge d 127
+          ret 2
+        end
+        put pcSide d add side 1
+        d = add d 1
+        put pcSide d 0
+        if eq side 0
+          put pcPath d pc_l e
+        else
+          put pcPath d pc_r e
+        end
+        continue
+      end
+      rc = pc_rewrite e op
+      if eq rc 1
+        ret pc_lift d
+      end
+      if ne rc 0
+        ret rc
+      end
+    end
+    if eq d 0
+      ret 0
+    end
+    d = sub d 1
+  end
+  ret 2
+end
+
+fn pc_normal e uint to uint
+  cur = e
+  witness = p_apply get pcLib 3 e
+  for j ulong 512
+    step = pc_step cur
+    if eq step 0
+      put pcResult 0 cur
+      ret witness
+    end
+    if ne step 1
+      ret P_BAD
+    end
+    witness = pc_chain e cur get pcResult 0 witness get pcResult 1
+    if eq witness P_BAD
+      ret P_BAD
+    end
+    cur = get pcResult 0
+  end
+  ret P_BAD
+end
+
+fn p_poly target uint to uint
+  if eq p_refl target P_BAD
+    ret P_BAD
+  end
+  if not pc_link_library
+    ret P_BAD
+  end
+  a = pc_l target
+  b = pc_r target
+  left = pc_normal a
+  middle = get pcResult 0
+  right = pc_normal b
+  if or eq left P_BAD eq right P_BAD
+    ret P_BAD
+  end
+  reverse = pc_three 5 b get pcResult 0 right
+  ret pc_chain a middle b left reverse
+end
+
+fn p_proof ty uint to uint
+  pos = get pPos 0
+  line = get pLine 0
+  if eq p_need pBy 0
+    put pPos 0 pos
+    put pLine 0 line
+    ret p_parse
+  end
+  target = ty
+  depth = ulong 0
+  proof = P_BAD
+  for step ulong 1025
+    if eq p_next 0
+      ret P_BAD
+    end
+    if eq p_is pIntro 1
+      if or ge depth 1024 ne get gExKind ulong target EX2_FORALL
+        ret P_BAD
+      end
+      if eq p_next 0
+        ret P_BAD
+      end
+      nm = p_segment uint 0 get pStart 0 get pCount 0 1
+      if eq nm P_BAD
+        ret P_BAD
+      end
+      put pIntroTy depth get gExB ulong target
+      put pLocal depth nm
+      depth = add depth 1
+      put pDepth 0 depth
+      target = get gExC ulong target
+      continue
+    end
+    if eq p_is pExact 1
+      proof = p_parse
+      break
+    end
+    if eq p_is pRfl 1
+      proof = p_refl target
+    end
+    if eq p_is pAndRfl 1
+      proof = p_split_refl target
+    end
+    if eq p_is pCases 1
+      proof = p_cases target
+    end
+    if eq p_is pcTactic 1
+      proof = p_poly target
+    end
+    break
+  end
+  if or ne get pDepth 0 depth eq proof P_BAD
+    ret P_BAD
+  end
+  while gt depth 0 bound 1024
+    depth = sub depth 1
+    proof = p_node EX2_LAM get pLocal depth get pIntroTy depth proof
+    if eq proof P_BAD
+      ret P_BAD
+    end
+  end
+  put pDepth 0 0
+  ret proof
+end
+
+note Pin the actual statement, independently of the proof chosen for it.
+fn p_existing replaceFlag ulong to ulong
+  if eq p_next 0
+    ret ST_ERR_MALFORMED
+  end
+  nm = p_ident get pStart 0 get pCount 0 0
+  if eq nm P_BAD
+    ret ST_ERR_MALFORMED
+  end
+  di = ulong p_lookup nm
+  if ge di get pBaseDecls 0
+    ret ST_ERR_MALFORMED
+  end
+  if ne get gDcKind di DECL_THEOREM
+    ret ST_ERR_MALFORMED
+  end
+  ty = get gDcTy di
+  if eq replaceFlag 0
+    if ne get pSeen di uchar 0
+      ret ST_ERR_MALFORMED
+    end
+    if eq p_next 0
+      ret ST_ERR_MALFORMED
+    end
+    if ne get pCount 0 64
+      ret ST_ERR_MALFORMED
+    end
+    for j ulong 32
+      idx = add get pStart 0 mul j 2
+      a = p_hex get pSrc idx
+      b = p_hex get pSrc add idx 1
+      if ne uchar add mul a 16 b get gExH add mul ulong ty 32 j
+        ret ST_ERR_MALFORMED
+      end
+    end
+    put pSeen di uchar 1
+    put pChecks 0 add get pChecks 0 1
+    ret ST_OK
+  end
+  if ne get pSeen di uchar 1
+    ret ST_ERR_MALFORMED
+  end
+  n = ulong get gDcLpLen di
+  if gt n 64
+    ret ST_ERR_UNSUPPORTED
+  end
+  for j ulong n bound 64
+    put pParams j get gLl add ulong get gDcLpOff di j
+  end
+  put pParamsN 0 n
+  put pDepth 0 0
+  proof = p_proof ty
+  if or eq proof P_BAD ne get pDepth 0 0
+    ret ST_ERR_MALFORMED
+  end
+  put gDcVal di proof
+  put pSeen di uchar 2
+  put pReplacements 0 add get pReplacements 0 1
+  ret ST_OK
+end
+
+note One family at a time. Its constructors follow in tag order. The kernel
+note derives recursor types from the family and checks positivity separately.
+fn p_family k uint nm uint lpo uint fl uint to ulong
+  a = uint 0
+  b = uint 0
+  c = uint 0
+  d = uint 0
+  if eq k DECL_IND
+    a = p_word
+    b = p_word
+    d = p_word
+    if or gt add ulong a ulong b 256 gt d uint 65536
+      ret ST_ERR_RESOURCE
+    end
+    put pFamily 0 nm
+    put pFamily 1 uint 0
+    put pFamily 2 d
+    put hFeatMask 0 or get hFeatMask 0 2
+  else
+    par = get gNmPar ulong nm
+    parent = ulong p_lookup par
+    if ge parent get hNDecls 0
+      ret ST_ERR_MALFORMED
+    end
+    if ne get gDcKind parent DECL_IND
+      ret ST_ERR_MALFORMED
+    end
+    if eq k DECL_CTOR
+      if or ne get pFamily 0 par ge get pFamily 1 get pFamily 2
+        ret ST_ERR_MALFORMED
+      end
+      a = par
+      b = get pFamily 1
+      c = get gDcAuxA parent
+      d = p_word
+      put pFamily 1 add b uint 1
+    else
+      a = get gDcAuxA parent
+      b = get gDcAuxB parent
+      c = uint 1
+      d = get gDcAuxD parent
+      if eq fl uint 2
+        put hFeatMask 0 or get hFeatMask 0 128
+      end
+    end
+  end
+  ty = p_parse
+  if or eq ty P_BAD ne get pDepth 0 0
+    ret ST_ERR_MALFORMED
+  end
+  i = get hNDecls 0
+  if ge i 10000000
+    ret ST_ERR_RESOURCE
+  end
+  u = add_decl k fl nm lpo uint get pParamsN 0 ty
+  if ne get hNDecls 0 add i 1
+    ret ST_ERR_RESOURCE
+  end
+  put gDcAuxA ulong u a
+  put gDcAuxB ulong u b
+  put gDcAuxC ulong u c
+  put gDcAuxD ulong u d
+  ret ST_OK
+end
+
+fn p_declare k uint fl uint to ulong
+  if eq p_next 0
+    ret ST_ERR_MALFORMED
+  end
+  if gt get pCount 0 4096
+    ret ST_ERR_MALFORMED
+  end
+  off = get pStart 0
+  sz = p_find off get pCount 0 uchar 64
+  nm = p_ident off sz 1
+  if eq nm P_BAD
+    ret ST_ERR_MALFORMED
+  end
+  if ne p_lookup nm P_BAD
+    ret ST_ERR_MALFORMED
+  end
+  lpo = get hNLvlLists 0
+  put pParamsN 0 0
+  rc = p_universes sz 1
+  if ne rc ST_OK
+    ret rc
+  end
+  put pDepth 0 0
+  if ge k DECL_IND
+    ret p_family k nm uint lpo fl
+  end
+  ty = p_parse
+  if or eq ty P_BAD ne get pDepth 0 0
+    ret ST_ERR_MALFORMED
+  end
+  val = p_proof ty
+  if or eq val P_BAD ne get pDepth 0 0
+    ret ST_ERR_MALFORMED
+  end
+  i = get hNDecls 0
+  if ge i 10000000
+    ret ST_ERR_RESOURCE
+  end
+  d = add_decl k uint 0 nm uint lpo uint get pParamsN 0 ty
+  if ne get hNDecls 0 add i 1
+    ret ST_ERR_RESOURCE
+  end
+  put gDcVal ulong d val
+  ret ST_OK
+end
+
+fn p_author to ulong
+  rc = ST_OK
+  if eq argcnt 4
+    rc = reset_slab PROFILE_LEAN4_CIC 0 0
+  else
+    if ne argcnt 5
+      ret ST_ERR_MALFORMED
+    end
+    rc = p_load 4
+    if ne rc ST_OK
+      ret rc
+    end
+    rc = decode_and_verify_gRaw
+  end
+  if ne rc ST_OK
+    ret rc
+  end
+  before = get hNDecls 0
+  put pBaseDecls 0 before
+  grow = enlarge pSeen add before 1
+  if lt grow 0
+    ret ST_ERR_RESOURCE
+  end
+  for i ulong before bound 10000000
+    put pSeen i uchar 0
+  end
+  while eq p_next 1 bound 10000000
+    if and ne get pFamily 1 get pFamily 2 ne p_is pCtor 1
+      ret ST_ERR_MALFORMED
+    end
+    if or eq p_is pRequire 1 eq p_is pReplace 1
+      rc = p_existing p_is pReplace
+      if ne rc ST_OK
+        ret rc
+      end
+      continue
+    end
+    k = p_op uint 0 1
+    fl = uint 0
+    if eq p_is pRecursive 1
+      k = DECL_IND
+      fl = uint 2
+    end
+    if eq p_is pRecK 1
+      k = DECL_REC
+      fl = uint 2
+    end
+    if or lt k DECL_DEF eq k DECL_QUOT
+      ret ST_ERR_UNSUPPORTED
+    end
+    rc = p_declare k fl
+    if ne rc ST_OK
+      ret rc
+    end
+  end
+  if ne get pFamily 1 get pFamily 2
+    ret ST_ERR_MALFORMED
+  end
+  if or ne get pFault 0 0 and eq get hNDecls 0 before eq get pChecks 0 0
+    ret ST_ERR_MALFORMED
+  end
+  ret ST_OK
+end
+
+fn p_save to ulong
+  rc = encode_slab
+  if ne rc ST_OK
+    ret rc
+  end
+  n = argread 3 pathB 0 512
+  if or le n 0 ge n 512
+    ret ST_ERR_MALFORMED
+  end
+  put pathBLen 0 ulong n
+  rc = write_encoded 193
+  if eq rc ST_OK
+    ostr pDone
+    odec get hNDecls 0
+    ostr pChecksOut
+    odec get pChecks 0
+    ostr pReplOut
+    odec get pReplacements 0
+    oput uchar 10
+  end
+  ret rc
+end
+
+fn p_cli op ulong to ulong
+  if le op 2
+    if ne argcnt 3
+      ret ST_ERR_MALFORMED
+    end
+    rc = p_load 2
+    if ne rc ST_OK
+      ret rc
+    end
+    rc = decode_and_verify_gRaw
+    if ne rc ST_OK
+      ret rc
+    end
+    if eq op 1
+      ret p_dump
+    end
+    ret p_goals
+  end
+  rc = p_source
+  if ne rc ST_OK
+    ret rc
+  end
+  if eq op 4
+    rc = p_author
+  else
+    if ne argcnt 4
+      ret ST_ERR_MALFORMED
+    end
+    rc = p_assemble
+  end
+  if ne rc ST_OK
+    ret rc
+  end
+  ret p_save
+end
+
+fn p_command n ulong to ulong
+  if eq arg_eq_text n pCmdDump 1
+    ret 1
+  end
+  if eq arg_eq_text n pCmdGoals 1
+    ret 2
+  end
+  if eq arg_eq_text n pCmdAsm 1
+    ret 3
+  end
+  if eq arg_eq_text n pCmdAuth 1
+    ret 4
+  end
+  ret 0
+end
+
 fn main to int
   sha_init_k_lo
   sha_init_k_hi
@@ -2749,6 +4637,19 @@ fn main to int
     ret int ST_ERR_MALFORMED
   end
   alu = ulong al
+  action = p_command alu
+  if ne action 0
+    rc = p_cli action
+    if ne rc ST_OK
+      ostr pFail
+      odec get pLine 0
+      ostr tOutRc
+      odec rc
+      ostr tNl
+    end
+    oflush
+    ret int rc
+  end
   if or eq arg_eq_text alu tCmdSelftest 1 eq arg_eq_text alu tFlagSelftest 1
     rc = run_selftest
     oflush

@@ -77,10 +77,10 @@ const INFER_CACHE_SZ       ulong 65536
 const INFER_CACHE_MASK     ulong 65535
 const TM_CACHE_SZ          ulong 65536
 const TM_CACHE_MASK        ulong 65535
-const WHNF_CACHE_SZ        ulong 65536
-const WHNF_CACHE_MASK      ulong 65535
-const HC_SZ                ulong 262144
-const HC_MASK              ulong 262143
+const WHNF_CACHE_SZ        ulong 1048576
+const WHNF_CACHE_MASK      ulong 1048575
+const HC_SZ                ulong 1048576
+const HC_MASK              ulong 1048575
 
 const OP_INFER             uint 1
 const OP_INFER_APP_FN      uint 2
@@ -155,6 +155,7 @@ global shaBpos             ulong 1
 global shaTot              ulong 1
 global shaOut              uchar 32
 global selfSha             uchar 32
+global selfShaAvailable    ulong 1
 
 note Dynamic raw/encoded slab buffers
 global gRaw                uchar *
@@ -222,8 +223,15 @@ global gVisEpoch           ulong 1
 global gExCap              ulong 1
 global gRtExprs            ulong 1
 global gHcEpoch            ulong 1
-global gHcEp               ulong 262144
-global gHcId               uint 262144
+global gHcEp               ulong 1048576
+global gHcId               uint 1048576
+global gLoose              ulong *
+note Only exact arena-local hits are reusable. Rollback advances gHcEpoch.
+global gHcLvEp             ulong 65536
+global gHcLvId             uint 65536
+global gHcListEp           ulong 65536
+global gHcListLen          uint 65536
+global gHcListOff          uint 65536
 global gNlEp               ulong 65536
 global gNlId               uint 65536
 
@@ -411,10 +419,10 @@ global whFrKBase           ulong 16384
 global kEqA                uint 4096
 global kEqB                uint 4096
 global kEqSp               ulong 1
-global wcEpoch             ulong 65536
-global wcExpr              uint 65536
-global wcAllow             uchar 65536
-global wcRes               uint 65536
+global wcEpoch             ulong 1048576
+global wcExpr              uint 1048576
+global wcAllow             uchar 1048576
+global wcRes               uint 1048576
 
 note Local context (stack-disciplined EX2_FVAR bindings)
 global gCtxTy              uint 8192
@@ -482,6 +490,7 @@ note Text Constants
 note =========================================================================
 
 text tProcSelf             "/proc/self/exe"
+text tNoSelfDigest         "UNAVAILABLE"
 text tTagName              "OMEV02:NAME"
 text tTagLvl               "OMEV02:LVL"
 text tTagExpr              "OMEV02:EXPR"
@@ -525,6 +534,15 @@ text tNmInl                "inl"
 text tNmInr                "inr"
 
 text tFlagVerifyV2         "--verify-v2"
+text tFlagRoot             "--require-root"
+text tFlagZero             "--no-axioms"
+global requestedRoot       uchar 65
+global rootPolicy          ulong 2
+text tAllowed              " axiom_mask="
+text tDeclared             " declared_axioms="
+text tNoneDeclared         "NONE"
+text tChoiceFull           "Classical.choice"
+text tSoundFull            "Quot.sound"
 text tFlagSelftest         "--selftest"
 text tFlagSelftestUniv     "--selftest-univ"
 text tFlagSelftestBigint   "--selftest-bigint"
@@ -627,8 +645,36 @@ text tOutStPass            "OMEV02_KERNEL_V2_SELFTEST: PASS kernel_sha256="
 text tOutStFail            "OMEV02_KERNEL_V2_SELFTEST: FAIL stage="
 text tOutRc                " rc="
 text tOutNeg               "OMEV02_KERNEL_V2_NEG rc="
-text tOutUsage             "usage: evidentia_kernel_v2 <--verify-v2 FILE|--selftest|--selftest-univ|--selftest-bigint|--neg-*>\n"
+text tOutUsage             "usage: evidentia_kernel_v2 <--verify-v2 FILE [--require-root HEX] [--no-axioms]|--selftest|--selftest-univ|--selftest-bigint|--neg-*>\n"
 text tNl                   "\n"
+note Reserved reductions need a closed, type-checked foundation. Visits are
+note per primitive, never shared across slabs or declaration rollback.
+global fSeenE              uchar *
+global fSeenD              uchar *
+global fListE              uint *
+global fListD              uint *
+global fState              ulong 4
+text tFoundation           "OMEV02.primitive.closure.v1"
+text tPrimitive            "OMEV02_PRIMITIVE id="
+text tPrimHash             " closure_sha256="
+text tPrimitiveHex         "0123456789abcdef"
+note Canonical definitions in data/yang/su3_folded_grid_v4320.omev2.
+note The overlapping definitions in data/pilots/*v4331.omev2 agree.
+text fAdd                  "e8f5326e03fcb804643218a50874205f4ef61d9a019ba242d052d900df11c404"
+text fSub                  "82519e2975e9a7118ecc8c9e969ba70339f397a1864836d5a32c1260efd1d826"
+text fMul                  "fd9fed684f39a56737683eeac2209c089414f1acd545a367628417039bb78648"
+text fPow                  "79f2c223a9dc38b8f61c7740b354229bc9827ce5bcc3c40a39d2821fe2dfb59a"
+text fDiv                  "953392c9788d00f44b0000967a60239b1084741c034ee670e0a48efd88fb6bbf"
+text fMod                  "309a2b6d014ae5ccab00746db6a67321881dbf4eb61e23a731e62cd03f4121f8"
+text fBeq                  "ae9b865bad679dfc8ad882ac060041acf2b05391392ddde2bf1dfbeead6dd0bf"
+text fBle                  "b1f360a495ce236763a9b1ef852d0071bb9fbd49118c7c42eadaf8939ae1efcb"
+text fGcd                  "8f62eaf4a738bc68ece7351d99583516a9bd6d8cbb407a0f1fe058bb074eafec"
+text fNat                  "7588e3687cb7820252d8c5197d0b170927b2d7d3984c04b8d5e6be61db483841"
+text fBool                 "75b2ba1b7d178ca36d7ead6637f00ca290cc87703e4f6b0a140483a51b962cea"
+text fString               "d4cb3b7dcee5cb684c8c11710d6cd055f74eae171bb5939f69a39271923b22f4"
+text fEq                   "902c9a9f1f8958072fdf4ed4fc67592646af39163dcc2d1ce73c121c7ae32475"
+text fIff                  "4e1bcf594f66a93205a9ddf27dc5fbd8d81bbd9147822c376795091813a39138"
+text fNonempty             "2b0e58c28d75461fe164a36f34ac3a4545fbd520571fa68551f35fa2057cec09"
 
 note =========================================================================
 note Buffered Stdout & Formatting Helpers
@@ -705,6 +751,10 @@ fn ohex_psha to void
 end
 
 fn ohex_selfsha to void
+  if eq get selfShaAvailable 0 0
+    ostr tNoSelfDigest
+    ret
+  end
   for i ulong 32
     ohex_byte get selfSha i
   end
@@ -975,6 +1025,7 @@ fn sha_final to void
 end
 
 fn sha_self_exe to void
+  put selfShaAvailable 0 0
   sha_reset
   fdl = fopen tProcSelf 0 len tProcSelf 0 0
   if lt fdl 0
@@ -987,6 +1038,9 @@ fn sha_self_exe to void
   for chunk ulong 1024
     k = read fd ioChunk 0 65536
     if le k 0
+      if eq k 0
+        put selfShaAvailable 0 1
+      end
       break
     end
     uk = ulong k
@@ -1185,6 +1239,10 @@ fn ensure_ex_cap need ulong to ulong
     ret K_ERR_CAPACITY
   end
   r = enlarge gExVisEpoch nc
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge gLoose nc
   if lt r 0
     ret K_ERR_CAPACITY
   end
@@ -1660,6 +1718,7 @@ fn load_file_pread fd int sz ulong to ulong
   ret K_OK
 end
 
+note LINUX_MAP_BEGIN
 fn load_file_mapnew fd int sz ulong to ulong
   if ge get gActiveMaps 0 MAP_ACTIVE_CAP
     ret K_ERR_CAPACITY
@@ -1702,6 +1761,7 @@ fn load_file_mapnew fd int sz ulong to ulong
   ret K_OK
 end
 
+note LINUX_MAP_END
 fn load_pathA_to_gRaw to ulong
   plen = get pathALen 0
   fdl = fopen pathA 0 plen 0 0
@@ -1721,6 +1781,7 @@ fn load_pathA_to_gRaw to ulong
     z = fclose fd
     ret rc
   end
+  note LINUX_MAP_BEGIN
   if gt sz 0
     mrc = load_file_mapnew fd sz
     if eq mrc K_OK
@@ -1728,6 +1789,7 @@ fn load_pathA_to_gRaw to ulong
       ret K_OK
     end
   end
+  note LINUX_MAP_END
   prc = load_file_pread fd sz
   z = fclose fd
   ret prc
@@ -2516,6 +2578,44 @@ fn check_expr_entry i ulong to ulong
   ret K_ERR_CORRUPT
 end
 
+note One plus the largest free de Bruijn index, or zero for a closed term.
+note Derive from already validated children. Never trust a serialized hint.
+fn loose_range i ulong to ulong
+  k = get gExKind i
+  if eq k EX2_BVAR
+    ret add ulong get gExA i 1
+  end
+  if eq k EX2_MDATA
+    ret get gLoose ulong get gExA i
+  end
+  if eq k EX2_PROJ
+    ret get gLoose ulong get gExC i
+  end
+  if eq k EX2_APP
+    x = get gLoose ulong get gExA i
+    y = get gLoose ulong get gExB i
+    if gt x y
+      ret x
+    end
+    ret y
+  end
+  if or eq k EX2_LAM or eq k EX2_FORALL eq k EX2_LET
+    ty = get gLoose ulong get gExB i
+    body = get gLoose ulong get gExC i
+    if eq k EX2_LET
+      if gt body ty
+        ty = body
+      end
+      body = get gLoose ulong get gExD i
+    end
+    if gt body ty
+      ret sub body 1
+    end
+    ret ty
+  end
+  ret 0
+end
+
 fn decode_exprs off ulong to ulong
   ne_ = get hNExprs 0
   rc = ensure_ex_cap ne_
@@ -2538,6 +2638,7 @@ fn decode_exprs off ulong to ulong
     if ne erc K_OK
       ret erc
     end
+    put gLoose i loose_range i
     pos = add pos 24
   end
   ret K_OK
@@ -3172,6 +3273,16 @@ end
 
 fn mk_lvl k uint a uint b uint to uint
   idx = get gRtLevels 0
+  ep = get gHcEpoch 0
+  slot = and xor mul ulong k 2654435761 xor mul ulong a 2246822519 mul ulong b 3266489917 65535
+  if and ne ep 0 eq get gHcLvEp slot ep
+    prev = ulong get gHcLvId slot
+    if lt prev idx
+      if and eq get gLvKind prev k and eq get gLvA prev a eq get gLvB prev b
+        ret uint prev
+      end
+    end
+  end
   if ge idx 8000000
     put gErr 0 K_ERR_CAPACITY
     ret ERR_U32
@@ -3185,6 +3296,8 @@ fn mk_lvl k uint a uint b uint to uint
   put gLvA idx a
   put gLvB idx b
   put gRtLevels 0 add idx 1
+  put gHcLvId slot uint idx
+  put gHcLvEp slot ep
   ret uint idx
 end
 
@@ -3827,11 +3940,13 @@ end
 fn mk_expr k uint fl uint a uint b uint c uint d uint to uint
   ep = get gHcEpoch 0
   h = xor mul ulong k ulong 2654435761 xor mul ulong fl ulong 2246822519 xor mul ulong a ulong 3266489917 xor mul ulong b ulong 668265263 xor mul ulong c ulong 374761393 mul ulong d ulong 1597334677
-  sl = and h HC_MASK
-  if eq get gHcEp sl ep
+  sl = and xor h shr h 32 HC_MASK
+  if and ne ep 0 eq get gHcEp sl ep
     cid = ulong get gHcId sl
-    if and eq get gExKind cid k and eq get gExFlags cid fl and eq get gExA cid a and eq get gExB cid b and eq get gExC cid c eq get gExD cid d
-      ret uint cid
+    if and eq get gExKind cid k and eq get gExFlags cid fl eq get gExA cid a
+      if and eq get gExB cid b and eq get gExC cid c eq get gExD cid d
+        ret uint cid
+      end
     end
   end
   idx = get gRtExprs 0
@@ -3850,6 +3965,7 @@ fn mk_expr k uint fl uint a uint b uint c uint d uint to uint
   put gExB idx b
   put gExC idx c
   put gExD idx d
+  put gLoose idx loose_range idx
   put gRtExprs 0 add idx 1
   put gHcEp sl ep
   put gHcId sl uint idx
@@ -3878,6 +3994,10 @@ fn tm_memo_put id uint dep uint res uint to void
 end
 
 fn expr_inst_bvar root uint depth0 uint rep uint to uint
+  note Substitution is purely syntactic. Never cache typing or reduction here.
+  if le get gLoose ulong root ulong depth0
+    ret root
+  end
   put gTmMemoEpoch 0 add get gTmMemoEpoch 0 1
   sp = ulong 1
   rsp = ulong 0
@@ -3898,6 +4018,11 @@ fn expr_inst_bvar root uint depth0 uint rep uint to uint
     ph = get tmWkPh sp
     k = get gExKind ulong id
     if eq ph 0
+      if le get gLoose ulong id ulong dep
+        put tmRes rsp id
+        rsp = add rsp 1
+        continue
+      end
       if eq k EX2_BVAR
         bv = get gExA ulong id
         if eq bv dep
@@ -4286,6 +4411,41 @@ fn expr_abstract root uint fid uint depth0 uint to uint
   ret ERR_U32
 end
 
+note Substituted constants use their level-list offsets in mk_expr.
+note Share equal slices so rebuilding the same constant preserves its identity.
+fn intern_tm_levels cnt ulong to uint
+  ep = get gHcEpoch 0
+  h = cnt
+  for j ulong cnt bound 256
+    h = mul xor h ulong get tmLlTmp j 16777619
+  end
+  slot = and h 65535
+  top = get gRtLl 0
+  if and ne ep 0 and eq get gHcListEp slot ep eq get gHcListLen slot uint cnt
+    prev = ulong get gHcListOff slot
+    if le add prev cnt top
+      same = ulong 1
+      for j ulong cnt bound 256
+        if ne get gLl add prev j get tmLlTmp j
+          same = 0
+        end
+      end
+      if eq same 1
+        ret uint prev
+      end
+    end
+  end
+  for j ulong cnt bound 256
+    if eq mk_ll_slice_push get tmLlTmp j ERR_U32
+      ret ERR_U32
+    end
+  end
+  put gHcListEp slot ep
+  put gHcListLen slot uint cnt
+  put gHcListOff slot uint top
+  ret uint top
+end
+
 fn expr_inst_levels root uint lpOff uint lvOff uint nLp uint to uint
   if eq nLp uint 0
     ret root
@@ -4348,12 +4508,9 @@ fn expr_inst_levels root uint lpOff uint lvOff uint nLp uint to uint
               end
               put tmLlTmp j nl
             end
-            newOff = uint get gRtLl 0
-            for j ulong cnt bound 256
-              z = mk_ll_slice_push get tmLlTmp j
-              if eq z ERR_U32
-                ret ERR_U32
-              end
+            newOff = intern_tm_levels cnt
+            if eq newOff ERR_U32
+              ret ERR_U32
             end
             ne_ = mk_expr EX2_CONST uint 0 get gExA ulong id newOff uint cnt uint 0
             if eq ne_ ERR_U32
@@ -10192,7 +10349,7 @@ fn verify_slab_decls to ulong
         put gRtLl 0 mLl
         put gRtBlobs 0 mBl
         put gCtxEpoch 0 add get gCtxEpoch 0 1
-  put gHcEpoch 0 add get gHcEpoch 0 1
+        put gHcEpoch 0 add get gHcEpoch 0 1
         rc = bn_reset
         if ne rc K_OK
           ret rc
@@ -10204,12 +10361,318 @@ fn verify_slab_decls to ulong
   ret K_OK
 end
 
+note The evaluator knows literal, equality, choice and arithmetic rules. A
+note well-typed impostor with a familiar name must never acquire those rules.
+note Bind the type, body and complete dependency closure of each primitive,
+note including all constructors. Ignore allocation order and local name IDs.
+fn foundation_id nm uint to ulong
+  if eq name_is_root_str nm tNmNat 1
+    ret 10
+  end
+  if eq name_is_root_str nm tNmBool 1
+    ret 11
+  end
+  if eq name_is_root_str nm tNmString 1
+    ret 12
+  end
+  if eq name_is_root_str nm tNmEq 1
+    ret 13
+  end
+  if eq name_is_root_str nm tNmIff 1
+    ret 14
+  end
+  if eq name_is_root_str nm tNmNonempty 1
+    ret 15
+  end
+  ret ulong nat_op_code nm
+end
+
+fn foundation_init to ulong
+  nd = get hNDecls 0
+  nexp = get hNExprs 0
+  r = enlarge fSeenD add nd 1
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge fSeenE add nexp 1
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge fListD add nd 1
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  r = enlarge fListE add nexp 1
+  if lt r 0
+    ret K_ERR_CAPACITY
+  end
+  for i ulong nd bound 10000000
+    put fSeenD i uchar 0
+  end
+  for i ulong nexp bound 10000000
+    put fSeenE i uchar 0
+  end
+  ret K_OK
+end
+
+fn foundation_decl di ulong to void
+  if ge di get hNDecls 0
+    put fState 3 1
+    ret
+  end
+  if ne get fSeenD di uchar get fState 2
+    put fSeenD di uchar get fState 2
+    put fListD get fState 0 uint di
+    put fState 0 add get fState 0 1
+  end
+end
+
+fn foundation_expr e uint to void
+  if ge ulong e get hNExprs 0
+    put fState 3 1
+    ret
+  end
+  if ne get fSeenE ulong e uchar get fState 2
+    put fSeenE ulong e uchar get fState 2
+    put fListE get fState 1 e
+    put fState 1 add get fState 1 1
+  end
+end
+
+fn foundation_visit e ulong to void
+  k = get gExKind e
+  if or eq k EX2_CONST eq k EX2_PROJ
+    foundation_decl env_lookup get gExA e
+  end
+  if or eq k EX2_APP eq k EX2_MDATA
+    foundation_expr get gExA e
+  end
+  if and ge k EX2_APP le k EX2_LET
+    foundation_expr get gExB e
+  end
+  if and ge k EX2_LAM le k EX2_PROJ
+    foundation_expr get gExC e
+  end
+  if eq k EX2_LET
+    foundation_expr get gExD e
+  end
+end
+
+fn foundation_block di ulong to ulong
+  ii = ulong get gDcMetaIdx di
+  bi = ulong get gIndBlk ii
+  for m ulong ulong get gBlkM bi bound 64
+    idx = add ulong get gBlkIndStart bi m
+    foundation_decl ulong get gIndDecl idx
+    if ne get gIndCtorSeen idx get gIndNCtors idx
+      ret K_ERR_TYPE
+    end
+    c = get gIndCtorHead idx
+    while ne c ERR_U32 bound 10000000
+      foundation_decl ulong get gCtorDecl ulong c
+      c = get gCtorNext ulong c
+    end
+  end
+  ret K_OK
+end
+
+fn foundation_feed di ulong to ulong
+  k = get gDcKind di
+  if eq k DECL_CTOR
+    note The serialized parent field is a file-local name index.
+    sha_u32_le k
+    sha_nm_hash ulong get gDcNm di
+    sha_u32_le get gDcFlags di
+    n = ulong get gDcLpLen di
+    sha_u32_le uint n
+    for j ulong n bound 256
+      sha_lv_hash ulong get gLl add ulong get gDcLpOff di j
+    end
+    sha_ex_hash ulong get gDcTy di
+    sha_nm_hash ulong get gDcAuxA di
+    sha_u32_le get gDcAuxB di
+    sha_u32_le get gDcAuxC di
+    sha_u32_le get gDcAuxD di
+  else
+    sha_u32_le k
+    sha_dc_hash di
+  end
+  if eq k DECL_IND
+    rc = foundation_block di
+    if ne rc K_OK
+      ret rc
+    end
+  end
+  pos = get fState 1
+  foundation_expr get gDcTy di
+  if eq decl_has_val k 1
+    foundation_expr get gDcVal di
+  end
+  while lt pos get fState 1 bound 10000000
+    foundation_visit ulong get fListE pos
+    pos = add pos 1
+  end
+  ret K_OK
+end
+
+fn foundation_closure root ulong id ulong to ulong
+  put fState 0 0
+  put fState 1 0
+  put fState 2 id
+  put fState 3 0
+  foundation_decl root
+  sha_reset
+  sha_tag tFoundation
+  sha_u32_le uint id
+  pos = ulong 0
+  while lt pos get fState 0 bound 10000000
+    rc = foundation_feed ulong get fListD pos
+    if ne rc K_OK
+      ret rc
+    end
+    pos = add pos 1
+  end
+  if ne get fState 3 0
+    ret K_ERR_TYPE
+  end
+  sha_final
+  ret K_OK
+end
+
+fn foundation_matches wanted view uchar * to bool
+  for j ulong 32
+    b = ulong get shaOut j
+    if ne get wanted mul j 2 get tPrimitiveHex shr b 4
+      ret false
+    end
+    if ne get wanted add mul j 2 1 get tPrimitiveHex and b 15
+      ret false
+    end
+  end
+  ret true
+end
+
+fn foundation_known id ulong to bool
+  if eq id ulong NAT_OP_ADD
+    ret foundation_matches fAdd
+  end
+  if eq id ulong NAT_OP_SUB
+    ret foundation_matches fSub
+  end
+  if eq id ulong NAT_OP_MUL
+    ret foundation_matches fMul
+  end
+  if eq id ulong NAT_OP_POW
+    ret foundation_matches fPow
+  end
+  if eq id ulong NAT_OP_DIV
+    ret foundation_matches fDiv
+  end
+  if eq id ulong NAT_OP_MOD
+    ret foundation_matches fMod
+  end
+  if eq id ulong NAT_OP_BEQ
+    ret foundation_matches fBeq
+  end
+  if eq id ulong NAT_OP_BLE
+    ret foundation_matches fBle
+  end
+  if eq id ulong NAT_OP_GCD
+    ret foundation_matches fGcd
+  end
+  if eq id 10
+    ret foundation_matches fNat
+  end
+  if eq id 11
+    ret foundation_matches fBool
+  end
+  if eq id 12
+    ret foundation_matches fString
+  end
+  if eq id 13
+    ret foundation_matches fEq
+  end
+  if eq id 14
+    ret foundation_matches fIff
+  end
+  if eq id 15
+    ret foundation_matches fNonempty
+  end
+  ret false
+end
+
+fn foundation_check to ulong
+  if and eq get curHasNat 0 0 or eq get curHasNatSucc 0 1 eq get curHasNatZero 0 1
+    ret K_ERR_TYPE
+  end
+  if and eq get curHasBool 0 0 or eq get curHasBoolTrue 0 1 eq get curHasBoolFalse 0 1
+    ret K_ERR_TYPE
+  end
+  rc = foundation_init
+  if ne rc K_OK
+    ret rc
+  end
+  for di ulong get hNDecls 0 bound 10000000
+    nm = get gDcNm di
+    id = foundation_id nm
+    if gt id 0
+      rc = foundation_closure di id
+      if ne rc K_OK
+        ret rc
+      end
+      if not foundation_known id
+        ostr tPrimitive
+        odec id
+        ostr tPrimHash
+        for j ulong 32
+          ohex_byte get shaOut j
+        end
+        ostr tNl
+        ret K_ERR_TYPE
+      end
+    end
+  end
+  ret K_OK
+end
+
+fn check_root_policy to ulong
+  if eq get hNDecls 0 0
+    ret K_ERR_CORRUPT
+  end
+  if ne get hNImports 0 0
+    ret K_ERR_UNSUPPORTED
+  end
+  if and eq get rootPolicy 1 1 ne get hAxMask 0 0
+    ret K_ERR_UNDECL_AX
+  end
+  if eq get rootPolicy 0 1
+    for i ulong 32
+      b = ulong get cSlabRoot i
+      if ne get requestedRoot mul i 2 get tPrimitiveHex shr b 4
+        ret K_ERR_CORRUPT
+      end
+      if ne get requestedRoot add mul i 2 1 get tPrimitiveHex and b 15
+        ret K_ERR_CORRUPT
+      end
+    end
+  end
+  ret K_OK
+end
+
 fn verify_gRaw_full to ulong
   rc = decode_and_verify_gRaw
   if ne rc K_OK
     ret rc
   end
-  ret verify_slab_decls
+  rc = check_root_policy
+  if ne rc K_OK
+    ret rc
+  end
+  rc = verify_slab_decls
+  if ne rc K_OK
+    ret rc
+  end
+  ret foundation_check
 end
 
 note =========================================================================
@@ -10318,6 +10781,7 @@ fn add_expr k uint fl uint a uint b uint c uint d uint to uint
   put gExB idx b
   put gExC idx c
   put gExD idx d
+  put gLoose idx loose_range idx
   put hNExprs 0 add idx 1
   put gRtExprs 0 add idx 1
   ret uint idx
@@ -11837,6 +12301,66 @@ fn match_neg_flag alen ulong to ulong
   ret 0
 end
 
+fn parse_policy to bool
+  idx = ulong 3
+  while lt idx ulong argcnt bound 3
+    n = argread idx argBuf 0 512
+    if or le n 0 ge n 512
+      ret false
+    end
+    idx = add idx 1
+    if eq arg_eq_text ulong n tFlagZero 1
+      if ne get rootPolicy 1 0
+        ret false
+      end
+      put rootPolicy 1 1
+      continue
+    end
+    if or ne arg_eq_text ulong n tFlagRoot 1 ne get rootPolicy 0 0
+      ret false
+    end
+    if ge idx ulong argcnt
+      ret false
+    end
+    rn = argread idx requestedRoot 0 65
+    if ne rn 64
+      ret false
+    end
+    put rootPolicy 0 1
+    idx = add idx 1
+  end
+  ret eq idx ulong argcnt
+end
+
+note Report the admitted declaration set. Individual theorems can use less.
+fn report_axioms to void
+  ostr tAllowed
+  odec get hAxMask 0
+  ostr tDeclared
+  count = ulong 0
+  for i ulong get hNDecls 0 bound 10000000
+    if eq get gDcKind i DECL_AXIOM
+      if ne count 0
+        oput uchar 44
+      end
+      nm = get gDcNm i
+      if eq name_is_root_str nm tNmPropext 1
+        ostr tNmPropext
+      end
+      if eq name_is_two_str nm tNmClassical tNmChoice 1
+        ostr tChoiceFull
+      end
+      if eq name_is_two_str nm tNmQuot tNmSound 1
+        ostr tSoundFull
+      end
+      count = add count 1
+    end
+  end
+  if eq count 0
+    ostr tNoneDeclared
+  end
+end
+
 fn main to int
   sha_init_k_lo
   sha_init_k_hi
@@ -11894,13 +12418,13 @@ fn main to int
     ret int rc
   end
   if eq arg_eq_text alen tFlagVerifyV2 1
-    if lt ac 3
+    if or lt ac 3 not parse_policy
       ostr tOutUsage
       oflush
       ret 1
     end
     pl = argread 2 pathA 0 512
-    if le pl 0
+    if or le pl 0 ge pl 512
       ostr tOutReject
       odec K_ERR_INTERNAL
       ostr tNl
@@ -11940,6 +12464,7 @@ fn main to int
     else
       ostr tIoPread
     end
+    report_axioms
     ostr tNl
     oflush
     ret 0

@@ -3,13 +3,14 @@ note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 note Copyright 2026 M. Drake Stapleton (Omega Evidentia)
 note
 note src/evidentia_frontend.om -- Pure Seeded OM-2 Dependent-Type Frontend,
-note   Dual-Emitter (.espec -> OMEV01 + Lean 4), and Independent 3-Way Semantic AST
-note   Translation Verifier (STRICTLY OUTSIDE THE TCB).
+note   Native OMEV01 emitter and semantic AST comparison. A legacy text
+note   codec remains available offline. Only the Evidentia kernel runs.
 note   - Zero C, zero Python, zero shell, zero recursion (call_cycles=0, omega-inspector CLEAN).
 note   - Subcommands:
-note       emit <spec.espec> <out.omev> <out.lean>
-note       verify-dual <spec.espec> <in.omev> <in.lean> [--no-lean] [--kernel <p>] [--lean <p>]
-note       --neg-flip-ge-gt [spec.espec] [--kernel <p>] [--lean <p>]
+note       emit <spec.espec> <out.omev> [out.lean]
+note       verify <spec.espec> <in.omev> [--kernel <p>]
+note       verify-dual <spec.espec> <in.omev> <in.lean> --no-lean [--kernel <p>]
+note       --neg-flip-ge-gt [spec.espec [in.omev]] [--kernel <p>]
 
 const KERNEL_VER        ulong 1
 
@@ -154,7 +155,6 @@ global binLen           ulong 1
 global pipeBuf          uchar 65536
 global pipeLen          ulong 1
 global execPkt          uchar 4096
-global envPkt           uchar 4096
 global pfdBuf           uchar 8
 global wstBuf           uchar 8
 
@@ -168,10 +168,6 @@ global pKern            uchar 512
 global pKernLen         ulong 1
 global pKernCustom      ulong 1
 global selfExeBuf       uchar 512
-global pLeanBin         uchar 512
-global pLeanBinLen      ulong 1
-global optNoLean        ulong 1
-
 note Namespace & header metadata
 global specNs           uchar 64
 global specNsLen        ulong 1
@@ -291,20 +287,19 @@ global misOpB           ulong 1
 
 text tCmdEmit           "emit"
 text tCmdVerify         "verify-dual"
+text tNativeVerify      "verify"
+text tVerifyFile        "--verify"
+text tKernelPass        "EVIDENTIA_KERNEL_VERIFY: PASS thms="
+text tProofSha          " proof_sha256="
+text tHexChars          "0123456789abcdef"
 text tFlagNoLean        "--no-lean"
 text tFlagKernel        "--kernel"
-text tFlagLean          "--lean"
 text tFlagNegFlip       "--neg-flip-ge-gt"
 text tDefSpec           "specs/core_theorems.espec"
 text tProcSelf          "/proc/self/exe"
 text tKernBase          "evidentia_kernel"
 text tDefKern           "./build/evidentia_kernel"
-text tDefLean           "/home/drakestapleton/.elan/bin/lean"
-text tTmpOmev           "/tmp/evid_neg_flip.omev"
-text tTmpLean           "/tmp/evid_neg_flip.lean"
-text tLeanWarnFlag      "-DwarningAsError=true"
-text tEnvHome           "HOME=/home/drakestapleton"
-text tEnvPath           "PATH=/home/drakestapleton/.elan/bin:/usr/bin:/bin"
+text tDefOmev           "data/core_theorems.omev"
 text tMagic             "OMEV01"
 text tNmBool            "Bool"
 text tNmNat             "Nat"
@@ -342,9 +337,6 @@ text tForbNatDec        "native_decide"
 text tForbUnsafe        "unsafe"
 text tForbImplBy        "implemented_by"
 text tForbAxiom         "axiom"
-text tForbSorryAx       "sorryAx"
-text tForbRedB          "ofReduceBool"
-text tForbTrustC        "trustCompiler"
 text tPrintAxPref       "#print axioms "
 
 text tLeanHdr1          "/-\n  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception\n  Mechanically emitted from canonical .espec by evidentia_frontend.\n  0 sorry, 0 native_decide, zero Mathlib.\n-/\n\nnamespace "
@@ -394,7 +386,6 @@ text tOutEmitOk         "EVIDENTIA_FRONTEND_EMIT: PASS defs="
 text tOutThms           " thms="
 text tOutOmevB          " omev_bytes="
 text tOutLeanB          " lean_bytes="
-text tOutDualOk         "DUAL_VERIFIED defs="
 text tOutEvidOnly       "EVIDENTIA_VERIFIED_ONLY defs="
 text tOutDualK          " kernel_rc=0 lean_checked="
 text tOutDualFail       "DUAL_VERIFY_REFUSED: FAIL rc="
@@ -402,8 +393,7 @@ text tOutDualReason     " reason_code="
 text tOutDualThm        " thm_idx="
 text tOutDualOps        " op_a="
 text tOutDualOpB        " op_b="
-text tOutNegPass        "NEG_FLIP_GE_GT: PASS evidentia_rc=0 lean_mutated_rc=0 verify_dual_refused_rc=81\n"
-text tOutNegFail        "NEG_FLIP_GE_GT: UNEXPECTED_FAIL rc="
+text tOutNegNative      "NEG_FLIP_GE_GT: PASS evidentia_rc=0 lean_checked=0 refused_rc=81\n"
 text tOutErrParse       "EVIDENTIA_FRONTEND: FAIL rc="
 
 note =========================================================================
@@ -3434,6 +3424,7 @@ fn parse_omev_file_to_slot1 to ulong
   if ne tot expSz
     ret ERR_PARSE
   end
+  put binLen 0 tot
   if or gt nExp 32768 gt nDecl 256
     ret ERR_PARSE
   end
@@ -3927,6 +3918,9 @@ fn sast_eq slotA ulong rootA ulong slotB ulong rootB ulong to ulong
     sp = sub sp 1
     a = get wkA sp
     b = get wkB sp
+    if or ge a get saCnt slotA ge b get saCnt slotB
+      ret 0
+    end
     ka = sa_kind slotA a
     kb = sa_kind slotB b
     if ne ka kb
@@ -3953,7 +3947,7 @@ fn sast_eq slotA ulong rootA ulong slotB ulong rootB ulong to ulong
             ret 0
           end
           na = sa_c slotA a
-          if ne na sa_c slotB b
+          if or ne na sa_c slotB b or gt na 8 gt add sp na 1024
             put misOpA 0 ka
             put misOpB 0 kb
             ret 0
@@ -3968,6 +3962,9 @@ fn sast_eq slotA ulong rootA ulong slotB ulong rootB ulong to ulong
         else
           if ge ka SA_ADD
             if le ka SA_IMP
+              if gt add sp 2 1024
+                ret 0
+              end
               put wkA sp sa_a slotA a
               put wkB sp sa_a slotB b
               put wkA add sp 1 sa_b slotA a
@@ -3978,6 +3975,9 @@ fn sast_eq slotA ulong rootA ulong slotB ulong rootB ulong to ulong
         end
       end
     end
+  end
+  if ne sp 0
+    ret 0
   end
   ret 1
 end
@@ -4065,7 +4065,7 @@ fn compare_sast_slots slotA ulong slotB ulong to ulong
 end
 
 note =========================================================================
-note Pure OM-2 Subprocess Execution (fork + pipe + execprog/execenv + waitpid)
+note Native kernel execution with an empty environment
 note =========================================================================
 
 fn epkt_u16 pos ulong v ulong to ulong
@@ -4101,40 +4101,7 @@ fn epkt_rec_omev pos ulong to ulong
   ret add p n
 end
 
-fn epkt_rec_leanbin pos ulong to ulong
-  n = get pLeanBinLen 0
-  p = epkt_u16 pos n
-  for i ulong n bound 512
-    put execPkt add p i get pLeanBin i
-  end
-  ret add p n
-end
-
-fn epkt_rec_leanfile pos ulong to ulong
-  n = get pLeanLen 0
-  p = epkt_u16 pos n
-  for i ulong n bound 512
-    put execPkt add p i get pLean i
-  end
-  ret add p n
-end
-
-fn env_u16 pos ulong v ulong to ulong
-  put envPkt pos uchar and v 255
-  put envPkt add pos 1 uchar and shr v 8 255
-  ret add pos 2
-end
-
-fn env_rec_text pos ulong src view uchar * to ulong
-  n = len src
-  p = env_u16 pos n
-  for i ulong n bound 512
-    put envPkt add p i get src i
-  end
-  ret add p n
-end
-
-fn run_exec_capture pktLen ulong useEnv ulong to ulong
+fn run_exec_capture pktLen ulong to ulong
   pr = pipefds pfdBuf 0 8 0
   if lt pr 0
     ret 99
@@ -4152,14 +4119,7 @@ fn run_exec_capture pktLen ulong useEnv ulong to ulong
     d1 = dupfd wfd 1 0
     d2 = dupfd wfd 2 0
     c2 = fclose wfd
-    if eq useEnv 1
-      el = env_u16 0 2
-      el = env_rec_text el tEnvHome
-      el = env_rec_text el tEnvPath
-      er = execenv execPkt 0 pktLen envPkt 0 el
-    else
-      er = execprog execPkt 0 pktLen
-    end
+    er = execprog execPkt 0 pktLen
     exit 127
   end
   c2 = fclose wfd
@@ -4174,6 +4134,9 @@ fn run_exec_capture pktLen ulong useEnv ulong to ulong
   c1 = fclose rfd
   put pipeLen 0 tot
   wp = waitpid int pid wstBuf 0 4 0
+  if or ne wp pid ne get wstBuf 0 uchar 0
+    ret 99
+  end
   st = or or ulong get wstBuf 0 shl ulong get wstBuf 1 8 or shl ulong get wstBuf 2 16 shl ulong get wstBuf 3 24
   ret and shr st 8 255
 end
@@ -4209,55 +4172,51 @@ fn resolve_sibling_kernel to void
   put pKernLen 0 add slash bl
 end
 
-fn run_kernel_subproc to ulong
-  resolve_sibling_kernel
-  p = epkt_u16 0 2
-  p = epkt_rec_kern p
-  p = epkt_rec_omev p
-  ret run_exec_capture p 0
-end
-
-fn pipe_has_pat pat view uchar * to ulong
-  tot = get pipeLen 0
-  pl = len pat
-  if lt tot pl
-    ret 0
+note A clean process exit alone cannot attest to a particular proof. Match
+note the kernel verdict against the exact bytes parsed by this frontend.
+fn kernel_reply to ulong
+  n = get pipeLen 0
+  if lt n add add len tKernelPass len tProofSha 65
+    ret ERR_SEMANTIC
   end
-  lim = add sub tot pl 1
-  for i ulong lim bound 65536
-    ok = ulong 1
-    for j ulong pl bound 64
-      if ne get pipeBuf add i j get pat j
-        ok = 0
-        break
-      end
-    end
-    if eq ok 1
-      ret 1
+  if ne get pipeBuf sub n 1 uchar 10
+    ret ERR_SEMANTIC
+  end
+  for j ulong len tKernelPass bound 64
+    if ne get pipeBuf j get tKernelPass j
+      ret ERR_SEMANTIC
     end
   end
-  ret 0
-end
-
-fn run_lean_subproc to ulong
-  p = epkt_u16 0 3
-  p = epkt_rec_leanbin p
-  p = epkt_rec_text p tLeanWarnFlag
-  p = epkt_rec_leanfile p
-  rc = run_exec_capture p 1
-  if ne rc 0
-    ret ERR_LEAN_FAIL
+  off = sub n 65
+  for j ulong len tProofSha bound 64
+    if ne get pipeBuf add sub off len tProofSha j get tProofSha j
+      ret ERR_SEMANTIC
+    end
   end
-  if eq pipe_has_pat tForbSorryAx 1
-    ret ERR_LEAN_FAIL
-  end
-  if eq pipe_has_pat tForbRedB 1
-    ret ERR_LEAN_FAIL
-  end
-  if eq pipe_has_pat tForbTrustC 1
-    ret ERR_LEAN_FAIL
+  sha256_binbuf 0 get binLen 0
+  for j ulong 32
+    b = ulong get shaOut j
+    if ne get pipeBuf add off mul j 2 get tHexChars shr b 4
+      ret ERR_SEMANTIC
+    end
+    if ne get pipeBuf add off add mul j 2 1 get tHexChars and b 15
+      ret ERR_SEMANTIC
+    end
   end
   ret ERR_OK
+end
+
+fn run_kernel_subproc to ulong
+  resolve_sibling_kernel
+  p = epkt_u16 0 3
+  p = epkt_rec_kern p
+  p = epkt_rec_text p tVerifyFile
+  p = epkt_rec_omev p
+  rc = run_exec_capture p
+  if ne rc ERR_OK
+    ret rc
+  end
+  ret kernel_reply
 end
 
 note =========================================================================
@@ -4302,25 +4261,6 @@ fn write_lbuf_to_lean to ulong
   ret ERR_OK
 end
 
-fn write_src_to_lean to ulong
-  fd = fopen pLean 0 get pLeanLen 0 577 420
-  if lt fd 0
-    ret ERR_PARSE
-  end
-  n = get srcLen 0
-  off = ulong 0
-  while lt off n bound 65536
-    w = write int fd srcBuf off sub n off
-    if le w 0
-      cl = fclose int fd
-      ret ERR_PARSE
-    end
-    off = add off ulong w
-  end
-  cl = fclose int fd
-  ret ERR_OK
-end
-
 fn do_emit to ulong
   rc = load_src_spec
   if ne rc ERR_OK
@@ -4337,6 +4277,10 @@ fn do_emit to ulong
   rcw1 = write_bin_to_omev
   if ne rcw1 ERR_OK
     ret rcw1
+  end
+  if eq get pLeanLen 0 0
+    put llen 0 0
+    ret ERR_OK
   end
   emit_lean_from_spec
   ret write_lbuf_to_lean
@@ -4373,115 +4317,42 @@ fn do_verify_dual to ulong
       ret rcc3
     end
   end
-  rck = run_kernel_subproc
-  if ne rck 0
-    ret rck
-  end
-  if eq get optNoLean 0 0
-    if gt get pLeanLen 0 0
-      rclc = run_lean_subproc
-      if ne rclc ERR_OK
-        ret rclc
-      end
-    end
-  end
-  ret ERR_OK
+  ret run_kernel_subproc
 end
 
-note Mandatory adversarial test --neg-flip-ge-gt:
-note Flips a '>=' inside a Lean theorem hypothesis into strict '>' while BOTH
-note evidentia_kernel AND lean -DwarningAsError=true individually return rc=0,
-note then proves verify-dual REFUSES DUAL_VERIFIED with rc=81!
+note Check the real proof first, then change one non-strict hypothesis in
+note the parsed specification. Require the comparator to reject that exact
+note operator pair. No scratch files, translation or separate prover.
 fn do_neg_flip_ge_gt to int
-  for i ulong len tTmpOmev bound 64
-    put pOmev i get tTmpOmev i
-  end
-  put pOmevLen 0 len tTmpOmev
-  for i ulong len tTmpLean bound 64
-    put pLean i get tTmpLean i
-  end
-  put pLeanLen 0 len tTmpLean
-
-  rce = do_emit
-  if ne rce ERR_OK
-    ostr tOutNegFail
-    odec rce
-    ostr tLeanNl
-    oflush
-    ret int rce
-  end
-  rcl = load_src_lean
-  if ne rcl ERR_OK
-    ret int rcl
-  end
-  tot = get srcLen 0
-  flipped = ulong 0
-  inThmLine = ulong 0
-  for i ulong tot bound 262144
-    if eq get srcBuf i uchar 10
-      inThmLine = 0
+  if eq get pOmevLen 0 0
+    for i ulong len tDefOmev bound 64
+      put pOmev i get tDefOmev i
     end
-    if eq buf_has_word_at i tKwThm tot 1
-      inThmLine = 1
-    end
-    if eq inThmLine 1
-      if lt add i 1 tot
-        if eq get srcBuf i uchar 62
-          if eq get srcBuf add i 1 uchar 61
-            note Replace '>=' with '> ' (strictly stronger hypothesis -> Lean still proves rc=0!)
-            put srcBuf add i 1 uchar 32
-            flipped = 1
-            break
-          end
+    put pOmevLen 0 len tDefOmev
+  end
+  rc = do_verify_dual
+  if ne rc ERR_OK
+    ret 95
+  end
+  for t ulong get thmCnt 0 bound 64
+    for h ulong get thmNAssm t bound 8
+      id = get thmAssmAst add mul t 8 h
+      if eq sa_kind 0 id SA_GE
+        put saKind id SA_GT
+        check = compare_sast_slots 0 1
+        if or ne check ERR_SEMANTIC ne get misCode 0 9
+          ret 95
         end
+        if or ne get misOpA 0 SA_GT ne get misOpB 0 SA_GE
+          ret 95
+        end
+        ostr tOutNegNative
+        oflush
+        ret int ERR_SEMANTIC
       end
     end
   end
-  if eq flipped 0
-    ostr tOutNegFail
-    odec ERR_PARSE
-    ostr tLeanNl
-    oflush
-    ret int ERR_PARSE
-  end
-  rcw = write_src_to_lean
-  if ne rcw ERR_OK
-    ret int rcw
-  end
-  note 1. Verify Evidentia kernel STILL passes original >= proof (rc=0)
-  rck = run_kernel_subproc
-  if ne rck 0
-    ostr tOutNegFail
-    odec rck
-    ostr tLeanNl
-    oflush
-    ret int rck
-  end
-  note 2. Verify Lean 4 STILL passes mutated > proof with -DwarningAsError=true (rc=0)
-  if eq get optNoLean 0 0
-    rclc = run_lean_subproc
-    if ne rclc ERR_OK
-      ostr tOutNegFail
-      odec rclc
-      ostr tLeanNl
-      oflush
-      ret int rclc
-    end
-  end
-  note 3. Verify verify-dual REFUSES DUAL_VERIFIED with rc=81!
-  rcd = do_verify_dual
-  u1 = unlink tTmpOmev 0 len tTmpOmev
-  u2 = unlink tTmpLean 0 len tTmpLean
-  if ne rcd ERR_SEMANTIC
-    ostr tOutNegFail
-    odec rcd
-    ostr tLeanNl
-    oflush
-    ret 95
-  end
-  ostr tOutNegPass
-  oflush
-  ret int ERR_SEMANTIC
+  ret 95
 end
 
 note =========================================================================
@@ -4506,17 +4377,12 @@ fn set_default_paths to void
   end
   put pKernLen 0 len tDefKern
   put pKernCustom 0 0
-  for i ulong len tDefLean bound 64
-    put pLeanBin i get tDefLean i
-  end
-  put pLeanBinLen 0 len tDefLean
   for i ulong len tDefSpec bound 64
     put pSpec i get tDefSpec i
   end
   put pSpecLen 0 len tDefSpec
   put pOmevLen 0 0
   put pLeanLen 0 0
-  put optNoLean 0 0
 end
 
 fn main to int
@@ -4533,77 +4399,86 @@ fn main to int
     ret int ERR_PARSE
   end
 
+  al = argread 1 argBuf 0 512
+  if or le al 0 ge al 512
+    ret int ERR_PARSE
+  end
   mode = ulong 0
+  if eq arg_eq ulong al tCmdEmit 1
+    mode = 1
+  end
+  if eq arg_eq ulong al tNativeVerify 1
+    mode = 2
+  end
+  if eq arg_eq ulong al tFlagNegFlip 1
+    mode = 3
+  end
+  if eq arg_eq ulong al tCmdVerify 1
+    mode = 4
+  end
+  if eq mode 0
+    ret int ERR_PARSE
+  end
+  explicitOffline = ulong 0
   posIdx = ulong 0
-  idx = ulong 1
+  idx = ulong 2
   while lt idx ulong ac bound 32
     al = argread idx argBuf 0 512
-    if le al 0
-      break
+    if or le al 0 ge al 512
+      ret int ERR_PARSE
     end
     ul = ulong al
-    if eq arg_eq ul tCmdEmit 1
-      mode = 1
+    if eq arg_eq ul tFlagNoLean 1
+      if or eq mode 1 ne explicitOffline 0
+        ret int ERR_PARSE
+      end
+      explicitOffline = 1
     else
-      if eq arg_eq ul tCmdVerify 1
-        mode = 2
-      else
-        if eq arg_eq ul tFlagNegFlip 1
-          mode = 3
-        else
-          if eq arg_eq ul tFlagNoLean 1
-            put optNoLean 0 1
-          else
-            if eq arg_eq ul tFlagKernel 1
-              idx = add idx 1
-              if lt idx ulong ac
-                kl = argread idx pKern 0 512
-                if gt kl 0
-                  put pKernLen 0 ulong kl
-                  put pKernCustom 0 1
-                end
-              end
-            else
-              if eq arg_eq ul tFlagLean 1
-                idx = add idx 1
-                if lt idx ulong ac
-                  ll = argread idx pLeanBin 0 512
-                  if gt ll 0
-                    put pLeanBinLen 0 ulong ll
-                  end
-                end
-              else
-                if eq posIdx 0
-                  for j ulong ul bound 512
-                    put pSpec j get argBuf j
-                  end
-                  put pSpecLen 0 ul
-                else
-                  if eq posIdx 1
-                    for j ulong ul bound 512
-                      put pOmev j get argBuf j
-                    end
-                    put pOmevLen 0 ul
-                  else
-                    if eq posIdx 2
-                      for j ulong ul bound 512
-                        put pLean j get argBuf j
-                      end
-                      put pLeanLen 0 ul
-                    end
-                  end
-                end
-                posIdx = add posIdx 1
-              end
-            end
-          end
+      if eq arg_eq ul tFlagKernel 1
+        idx = add idx 1
+        if or eq mode 1 or ge idx ulong ac ne get pKernCustom 0 0
+          ret int ERR_PARSE
         end
+        kl = argread idx pKern 0 512
+        if or le kl 0 ge kl 512
+          ret int ERR_PARSE
+        end
+        put pKernLen 0 ulong kl
+        put pKernCustom 0 1
+      else
+        if or ge posIdx 3 eq get argBuf 0 uchar 45
+          ret int ERR_PARSE
+        end
+        if eq posIdx 0
+          for j ulong ul bound 512
+            put pSpec j get argBuf j
+          end
+          put pSpecLen 0 ul
+        end
+        if eq posIdx 1
+          for j ulong ul bound 512
+            put pOmev j get argBuf j
+          end
+          put pOmevLen 0 ul
+        end
+        if eq posIdx 2
+          for j ulong ul bound 512
+            put pLean j get argBuf j
+          end
+          put pLeanLen 0 ul
+        end
+        posIdx = add posIdx 1
       end
     end
     idx = add idx 1
   end
-
+  if ne idx ulong ac
+    ret int ERR_PARSE
+  end
   if eq mode 1
+    if or lt posIdx 2 gt posIdx 3
+      ret int ERR_PARSE
+    end
     rc = do_emit
     if ne rc ERR_OK
       ostr tOutErrParse
@@ -4625,7 +4500,13 @@ fn main to int
     ret 0
   end
 
-  if eq mode 2
+  if or eq mode 2 eq mode 4
+    if and eq mode 2 ne posIdx 2
+      ret int ERR_PARSE
+    end
+    if and eq mode 4 or ne posIdx 3 ne explicitOffline 1
+      ret int ERR_PARSE
+    end
     rc = do_verify_dual
     if ne rc ERR_OK
       ostr tOutDualFail
@@ -4642,28 +4523,18 @@ fn main to int
       oflush
       ret int rc
     end
-    leanRan = ulong 0
-    if eq get optNoLean 0 0
-      if gt get pLeanLen 0 0
-        leanRan = 1
-      end
-    end
-    if eq leanRan 1
-      ostr tOutDualOk
-    else
-      ostr tOutEvidOnly
-    end
+    ostr tOutEvidOnly
     odec get defCnt 0
     ostr tOutThms
     odec get thmCnt 0
     ostr tOutDualK
-    odec leanRan
+    odec 0
     ostr tLeanNl
     oflush
     ret 0
   end
 
-  if eq mode 3
+  if and eq mode 3 le posIdx 2
     ret do_neg_flip_ge_gt
   end
 
