@@ -204,7 +204,7 @@ expect_rc 74 "m1a_neg_overflow_len"       timeout --kill-after=10s 60s ./build/e
 expect_rc 85 "m1a_neg_unsupported_prof"   timeout --kill-after=10s 60s ./build/evidentia_store --neg-unsupported-profile
 expect_rc 85 "m1a_neg_unsupported_feat"   timeout --kill-after=10s 60s ./build/evidentia_store --neg-unsupported-feature
 
-echo "=== [Gate 2C] Milestones 1B + 2A + 1C: OMEV02 Kernel v2 (Inductives/Quot/Rec) & Zero-Lean Replay ==="
+echo "=== [Gate 2C] Milestones 1B + 2A + 1C + 1D: OMEV02 Kernel v2 (Full Inductives & 20-Family Suite) & Zero-Lean Replay ==="
 expect_rc 0  "m1b_kernel_v2_univ"         timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --selftest-univ
 expect_rc 0  "m1b_kernel_v2_bigint"       timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --selftest-bigint
 expect_rc 0  "m1b_kernel_v2_selftest"     timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --selftest
@@ -229,6 +229,22 @@ expect_rc 75 "m1c_neg_bad_ctor_ret"       timeout --kill-after=10s 60s ./build/e
 expect_rc 75 "m1c_neg_bad_proj_idx"       timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-bad-proj-idx
 expect_rc 75 "m1c_neg_forged_quot"        timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-forged-quot
 expect_rc 75 "m1c_neg_univ_ind_escape"    timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-univ-ind-escape
+expect_rc 73 "m1d_neg_spoof_choice"       timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-spoof-choice
+expect_rc 76 "m1d_neg_nat_lit_mismatch"   timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-nat-lit-mismatch
+expect_rc 76 "m1d_neg_capture_subst"      timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-capture-subst
+expect_rc 75 "m1d_neg_undecl_const"       timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-undecl-const
+expect_rc 75 "m1d_neg_dup_decl"           timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-dup-decl
+expect_rc 78 "m1d_neg_mutual_neg_pos"     timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-mutual-neg-pos
+expect_rc 78 "m1d_neg_nested_neg_pos"     timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-nested-neg-pos
+expect_rc 76 "m1d_neg_forged_mutual_rec"  timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-forged-mutual-rec
+expect_rc 76 "m1d_neg_forged_nested_rec"  timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-forged-nested-rec
+expect_rc 75 "m1d_neg_proj_non_struct"    timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-proj-non-struct
+expect_rc 76 "m1d_neg_bad_str_lit"        timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-bad-str-lit
+expect_rc 76 "m1d_neg_cache_ctx_poison"   timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-cache-ctx-poison
+expect_rc 80 "m1d_neg_step_budget"        timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-step-budget
+expect_rc 71 "m1d_neg_transitive_sorry"   timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-transitive-sorry
+expect_rc 85 "m1d_neg_unsafe_decl"        timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-unsafe-decl
+expect_rc 76 "m1d_neg_mdata_ill_typed"    timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-mdata-ill-typed
 expect_rc 0  "m2a_ingest_pilot"           timeout --kill-after=10s 60s ./build/evidentia_l4e_ingest data/pilots/nat_add_comm_v4331.ndjson "$tmp_dir/pilot.omev2" --inventory
 diff -q "$tmp_dir/pilot.omev2" data/pilots/nat_add_comm_v4331.omev2
 expect_rc 0  "m2a_store_inspect_pilot"    timeout --kill-after=10s 60s ./build/evidentia_store inspect data/pilots/nat_add_comm_v4331.omev2
@@ -244,10 +260,19 @@ expect_rc 0  "m1c_store_inspect_quot"     timeout --kill-after=10s 60s ./build/e
 expect_rc 0  "m1c_store_rt_quot"          timeout --kill-after=10s 60s ./build/evidentia_store roundtrip data/pilots/quot_pilot_v4331.omev2 "$tmp_dir/quot_rt.omev2"
 diff -q "$tmp_dir/quot_rt.omev2" data/pilots/quot_pilot_v4331.omev2
 expect_rc 0  "m1c_verify_quot_pilot_8"    timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --verify-v2 data/pilots/quot_pilot_v4331.omev2
+expect_rc 0  "m1d_ingest_advanced"        timeout --kill-after=10s 60s ./build/evidentia_l4e_ingest data/pilots/m1d_advanced_v4331.ndjson "$tmp_dir/m1d_adv.omev2" --inventory
+diff -q "$tmp_dir/m1d_adv.omev2" data/pilots/m1d_advanced_v4331.omev2
+expect_rc 0  "m1d_store_inspect_advanced" timeout --kill-after=10s 60s ./build/evidentia_store inspect data/pilots/m1d_advanced_v4331.omev2
+expect_rc 0  "m1d_store_rt_advanced"      timeout --kill-after=10s 60s ./build/evidentia_store roundtrip data/pilots/m1d_advanced_v4331.omev2 "$tmp_dir/m1d_adv_rt.omev2"
+diff -q "$tmp_dir/m1d_adv_rt.omev2" data/pilots/m1d_advanced_v4331.omev2
+expect_rc 0  "m1d_verify_advanced_53"     timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --verify-v2 data/pilots/m1d_advanced_v4331.omev2
+cp data/pilots/m1d_advanced_v4331.omev2 "$tmp_dir/m1d_tamper.omev2"
+printf '\377' | dd of="$tmp_dir/m1d_tamper.omev2" bs=1 seek=200 count=1 conv=notrunc status=none
+expect_rc 74 "m1d_neg_tampered_advanced"  timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --verify-v2 "$tmp_dir/m1d_tamper.omev2"
 expect_rc 74 "m2a_neg_malformed_json"     timeout --kill-after=10s 60s ./build/evidentia_l4e_ingest --neg-malformed-json
 expect_rc 85 "m2a_neg_unknown_key"        timeout --kill-after=10s 60s ./build/evidentia_l4e_ingest --neg-unknown-key
 expect_rc 74 "m2a_neg_bad_ref"            timeout --kill-after=10s 60s ./build/evidentia_l4e_ingest --neg-bad-ref
-echo "PASS [m1b_m2a_m1c_replay]: kernel_v2 (20/20 CLI neg + 1 tamper) verified 52/52 Init/Nat.add_comm + 8/8 Quot pilot zero-Lean"
+echo "PASS [m1b_m2a_m1c_m1d_replay]: kernel_v2 (36/36 CLI neg + 2 tampers, 20/20 families) verified 52/52 Nat.add_comm + 8/8 Quot + 53/53 M1D advanced zero-Lean"
 
 echo "=== [Gate 3] Milestone 1: 3-Axis Epistemic Certificates & Re-Validation Ledger ==="
 expect_rc 0  "m1_cert_selftest"         timeout --kill-after=10s 60s ./build/evidentia_cert self-test
@@ -354,7 +379,7 @@ RECEIPTS=(
   docs/evidence/M2_SILICON_UNITY_RECEIPT.md
   docs/evidence/M3_GB10_SEARCH_RECEIPT.md
 )
-for opt in docs/evidence/M0_SOUNDNESS_QUARANTINE_RECEIPT.md docs/evidence/M1A_OMEV02_STORAGE_RECEIPT.md docs/evidence/M1B_M2A_DTT_PILOT_RECEIPT.md docs/evidence/M1C_INDUCTIVES_REPLAY_RECEIPT.md docs/evidence/LEAN_SEVERANCE_AUDIT.md docs/evidence/EVIDENTIA_MASTER_RECEIPT.md; do
+for opt in docs/evidence/M0_SOUNDNESS_QUARANTINE_RECEIPT.md docs/evidence/M1A_OMEV02_STORAGE_RECEIPT.md docs/evidence/M1B_M2A_DTT_PILOT_RECEIPT.md docs/evidence/M1C_INDUCTIVES_REPLAY_RECEIPT.md docs/evidence/M1D_ADVANCED_INDUCTIVES_RECEIPT.md docs/evidence/LEAN_SEVERANCE_AUDIT.md docs/evidence/EVIDENTIA_MASTER_RECEIPT.md; do
   if [ -f "$opt" ]; then
     RECEIPTS+=("$opt")
   fi

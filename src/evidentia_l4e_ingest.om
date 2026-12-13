@@ -3440,6 +3440,12 @@ fn parse_one_ind_type to ulong
     ret ST_ERR_MALFORMED
   end
   set_feat FEAT_ORDINARY_IND
+  if gt allLen 1
+    if gt allLen 65535
+      ret ST_ERR_RESOURCE
+    end
+    fl = or fl shl uint allLen uint 16
+  end
   if or gt allLen 1 gt nNest uint 0
     set_feat FEAT_MUTUAL_NESTED
   end

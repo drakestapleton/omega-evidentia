@@ -210,6 +210,20 @@ Invariants:
 - For `DECL2_AXIOM` (1), `DECL2_QUOT` (5), `DECL2_IND` (6), `DECL2_CTOR` (7), and `DECL2_REC` (8), `val_expr` MUST be `0`.
 - All 20 `reserved` bytes MUST be `0x00`.
 
+Declaration `flags` and `aux` conventions (Normative, M1D):
+- `DECL_IND` (`kind=6`):
+  - `flags`: bit 0 `isUnsafe`, bit 1 `isRec`, bit 2 `isReflexive`, bits 16..31 `mutual_block_size` (`0` for single inductive, `>= 2` for mutual block size up to `65535`).
+  - `aux_a=numParams`, `aux_b=numIndices`, `aux_c=numNested`, `aux_d=numCtors`.
+- `DECL_DEF` (`kind=2`):
+  - `flags`: bits 0..1 `safety` (`0=safe`, `1=unsafe`, `2=partial`), bits 2..3 `hintsKind` (`0=opaque`, `1=abbrev`, `2=regular`).
+  - `aux_a=hintsVal` (regular height), `aux_b=allLen`, `aux_c=0`, `aux_d=0`.
+- `DECL_REC` (`kind=8`):
+  - `flags`: bit 0 `isUnsafe`, bit 1 `k` (K-like reduction).
+  - `aux_a=numParams`, `aux_b=numIndices`, `aux_c=numMotives`, `aux_d=numMinors`.
+- `DECL_CTOR` (`kind=7`):
+  - `flags`: bit 0 `isUnsafe`.
+  - `aux_a=induct_name_id`, `aux_b=cidx`, `aux_c=numParams`, `aux_d=numFields`.
+
 ### 4.8 Section 8: Declaration Merkle Hash Table (`n_decls * 32` Bytes)
 
 Entry `i` stores the expected 32-byte canonical SHA-256 Merkle hash `DeclHash[i]` (Section 5.4) of Declaration `i`. The validator recomputes `DeclHash[i]` bottom-up and requires byte-for-byte equality with Section 8; any mismatch MUST fail with `rc=74`.
