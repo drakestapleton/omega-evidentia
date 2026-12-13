@@ -98,7 +98,8 @@ fi
 
 echo "=== [Gate 1] omega-inspector Strict Scan & Pure-OM-2 Compilation ==="
 mkdir -p build
-for src in src/evidentia_kernel.om src/evidentia_frontend.om src/evidentia_cert.om \
+for src in src/evidentia_kernel.om src/evidentia_kernel_v2.om src/evidentia_l4e_ingest.om \
+           src/evidentia_frontend.om src/evidentia_cert.om \
            src/evidentia_reval.om src/evidentia_store.om src/evidentia_interval_core.om \
            src/evidentia_gb10_interval.om src/evidentia_gb10_search.om; do
   if [ ! -f "$src" ]; then
@@ -202,6 +203,34 @@ expect_rc 74 "m1a_neg_nonzero_pad"        timeout --kill-after=10s 60s ./build/e
 expect_rc 74 "m1a_neg_overflow_len"       timeout --kill-after=10s 60s ./build/evidentia_store --neg-overflow-len
 expect_rc 85 "m1a_neg_unsupported_prof"   timeout --kill-after=10s 60s ./build/evidentia_store --neg-unsupported-profile
 expect_rc 85 "m1a_neg_unsupported_feat"   timeout --kill-after=10s 60s ./build/evidentia_store --neg-unsupported-feature
+
+echo "=== [Gate 2C] Milestones 1B + 2A: OMEV02 DTT Core Kernel v2 & Lean4Export Pilot ==="
+expect_rc 0  "m1b_kernel_v2_univ"         timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --selftest-univ
+expect_rc 0  "m1b_kernel_v2_bigint"       timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --selftest-bigint
+expect_rc 0  "m1b_kernel_v2_selftest"     timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --selftest
+expect_rc 0  "m1b_verify_id_prop"         timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --verify-v2 data/omev02_fixtures/id_prop.omev2
+expect_rc 76 "m1b_neg_ill_typed_def"      timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-ill-typed-def
+expect_rc 76 "m1b_neg_opaque_bad_body"    timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-opaque-bad-body
+expect_rc 76 "m1b_neg_opaque_unfold"      timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-opaque-unfold
+expect_rc 73 "m1b_neg_spoof_propext"      timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-spoof-propext
+expect_rc 75 "m1b_neg_dangling_bvar"      timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-dangling-bvar
+expect_rc 76 "m1b_neg_bad_univ_eq"        timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-bad-univ-eq
+expect_rc 75 "m1b_neg_bad_univ_arity"     timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-bad-univ-arity
+expect_rc 76 "m1b_neg_proof_irrel_leak"   timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-proof-irrel-leak
+expect_rc 71 "m1b_neg_sorry"              timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-sorry
+expect_rc 72 "m1b_neg_natdec"             timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-natdec
+expect_rc 77 "m1b_neg_trust_compiler"     timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-trust-compiler
+expect_rc 85 "m1b_neg_unsupported_ind"    timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --neg-unsupported-ind
+expect_rc 0  "m2a_ingest_pilot"           timeout --kill-after=10s 60s ./build/evidentia_l4e_ingest data/pilots/nat_add_comm_v4331.ndjson "$tmp_dir/pilot.omev2" --inventory
+diff -q "$tmp_dir/pilot.omev2" data/pilots/nat_add_comm_v4331.omev2
+expect_rc 0  "m2a_store_inspect_pilot"    timeout --kill-after=10s 60s ./build/evidentia_store inspect data/pilots/nat_add_comm_v4331.omev2
+expect_rc 0  "m2a_store_rt_pilot"         timeout --kill-after=10s 60s ./build/evidentia_store roundtrip data/pilots/nat_add_comm_v4331.omev2 "$tmp_dir/pilot_rt.omev2"
+diff -q "$tmp_dir/pilot_rt.omev2" data/pilots/nat_add_comm_v4331.omev2
+expect_rc 85 "m2a_kernel_v2_pilot_unsup"  timeout --kill-after=10s 60s ./build/evidentia_kernel_v2 --verify-v2 data/pilots/nat_add_comm_v4331.omev2
+expect_rc 74 "m2a_neg_malformed_json"     timeout --kill-after=10s 60s ./build/evidentia_l4e_ingest --neg-malformed-json
+expect_rc 85 "m2a_neg_unknown_key"        timeout --kill-after=10s 60s ./build/evidentia_l4e_ingest --neg-unknown-key
+expect_rc 74 "m2a_neg_bad_ref"            timeout --kill-after=10s 60s ./build/evidentia_l4e_ingest --neg-bad-ref
+echo "PASS [m1b_m2a_dtt_pilot]: DTT kernel v2 (12/12 neg) + deterministic 52-decl Nat.add_comm OMEV02 pilot verified"
 
 echo "=== [Gate 3] Milestone 1: 3-Axis Epistemic Certificates & Re-Validation Ledger ==="
 expect_rc 0  "m1_cert_selftest"         timeout --kill-after=10s 60s ./build/evidentia_cert self-test
@@ -308,7 +337,7 @@ RECEIPTS=(
   docs/evidence/M2_SILICON_UNITY_RECEIPT.md
   docs/evidence/M3_GB10_SEARCH_RECEIPT.md
 )
-for opt in docs/evidence/M0_SOUNDNESS_QUARANTINE_RECEIPT.md docs/evidence/M1A_OMEV02_STORAGE_RECEIPT.md docs/evidence/LEAN_SEVERANCE_AUDIT.md docs/evidence/EVIDENTIA_MASTER_RECEIPT.md; do
+for opt in docs/evidence/M0_SOUNDNESS_QUARANTINE_RECEIPT.md docs/evidence/M1A_OMEV02_STORAGE_RECEIPT.md docs/evidence/M1B_M2A_DTT_PILOT_RECEIPT.md docs/evidence/LEAN_SEVERANCE_AUDIT.md docs/evidence/EVIDENTIA_MASTER_RECEIPT.md; do
   if [ -f "$opt" ]; then
     RECEIPTS+=("$opt")
   fi
