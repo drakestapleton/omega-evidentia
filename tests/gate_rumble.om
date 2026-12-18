@@ -308,6 +308,77 @@ fn test_m3_kan to ulong
   ret 0
 end
 
+note M4-POS & NC5: V-type transport, Bag HIT path boundary, sealed unfolding, NC5 strict positivity.
+fn test_m4_v_data to ulong
+  rc_reset
+  re_reset
+  rk_reset
+  rv_reset
+  rd_reset
+  i0 = rc_iv_zero
+  i1 = rc_iv_one
+  t10 = re_mk_const 10
+  t20 = re_mk_const 20
+  t30 = re_mk_const 30
+  note V-type endpoints: V 0 A B e -> A, V 1 A B e -> B
+  vt0 = rv_mk_v i0 t10 t20 t30
+  vt1 = rv_mk_v i1 t10 t20 t30
+  if ne rv_whnf vt0 t10
+    ret 70
+  end
+  if ne rv_whnf vt1 t20
+    ret 71
+  end
+  note VProj 0 (VIn 0 a b) -> a, VProj 1 (VIn 1 a b) -> b
+  vin0 = rv_mk_vin i0 t10 t20
+  vin1 = rv_mk_vin i1 t10 t20
+  if ne rv_whnf rv_mk_vproj i0 vin0 t30 t10
+    ret 72
+  end
+  if ne rv_whnf rv_mk_vproj i1 vin1 t30 t20
+    ret 73
+  end
+  note Sealed definition stays opaque unless explicit unfold != 0
+  if ne rd_add_decl 1 RD_DK_SEALED 100 t10 t20 R_OK
+    ret 74
+  end
+  if ne rd_try_unfold 1 0 0
+    ret 75
+  end
+  if ne rd_try_unfold 1 1 t20
+    ret 76
+  end
+  note Bag HIT path boundary (swap endpoints agree after WHNF)
+  lhs_box = re_mk_outs re_mk_ins t10
+  if ne rd_check_path_boundary lhs_box t10 t20 t20 R_OK
+    ret 77
+  end
+  note NC5b: Bad path constructor boundary must return R_ERR_STRICT_POS (78)
+  if ne rd_check_path_boundary lhs_box t20 t20 t20 R_ERR_STRICT_POS
+    ret 78
+  end
+  note NC5: Strict positivity check (positive ok, negative Self -> Self fails with 78)
+  fk = new ulong 4 0
+  fl = new ulong 4 0
+  fr = new ulong 4 0
+  note Node 0 = Self, Node 1 = Base, Node 2 = Arrow(Base -> Self), Node 3 = Arrow(Self -> Base)
+  put fk 0 RD_POS_SELF
+  put fk 1 RD_POS_NONE
+  put fk 2 RD_POS_ARROW
+  put fl 2 1
+  put fr 2 0
+  put fk 3 RD_POS_ARROW
+  put fl 3 0
+  put fr 3 1
+  if ne rd_check_strict_pos fk fl fr 4 2 R_OK
+    ret 79
+  end
+  if ne rd_check_strict_pos fk fl fr 4 3 R_ERR_STRICT_POS
+    ret 80
+  end
+  ret 0
+end
+
 fn main to int
   e = test_m1_pos
   if ne e 0
@@ -340,6 +411,11 @@ fn main to int
     ret int e
   end
   e = test_m3_kan
+  if ne e 0
+    write_str msg_fail
+    ret int e
+  end
+  e = test_m4_v_data
   if ne e 0
     write_str msg_fail
     ret int e
