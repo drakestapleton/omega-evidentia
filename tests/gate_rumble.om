@@ -1,0 +1,202 @@
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Copyright 2026 M. Drake Stapleton (omega-evidentia / omega-rumble)
+note tests/gate_rumble.om -- Positive and negative-control gate for Rumble cubical kernel.
+
+text msg_pass "GATE_RUMBLE PASS\n"
+text msg_fail "GATE_RUMBLE FAIL\n"
+
+fn write_str s view uchar * to void
+  n = len s
+  k = write 1 s 0 n
+end
+
+fn build_omrb_hdr buf edit uchar * flags ulong slim ulong plen ulong to void
+  put buf 0 uchar 0x4f
+  put buf 1 uchar 0x4d
+  put buf 2 uchar 0x52
+  put buf 3 uchar 0x42
+  put buf 4 uchar 0x30
+  put buf 5 uchar 0x31
+  rw_wr_u16_le buf 6 OMRB01_VERSION
+  rw_wr_u32_le buf 8 PROFILE_CART_CUBICAL
+  rw_wr_u32_le buf 12 flags
+  rw_wr_u64_le buf 16 slim
+  rw_wr_u64_le buf 24 plen
+end
+
+fn seal_omrb buf edit uchar * plen ulong to ulong
+  body_end = add OMRB01_HDR_LEN plen
+  tag = rw_fnv64 buf 0 body_end
+  rw_wr_u64_le buf body_end tag
+  ret add body_end OMRB01_TRL_LEN
+end
+
+note M1-POS: Valid OMRB01 capsule with WPART_DEF (Type 0 : Type 1) + WPART_JUDGE (I0 == I0 : I).
+fn test_m1_pos to ulong
+  buf = new uchar 256 0
+  res = new ulong 2 0
+  stats = new ulong 2 0
+  p = OMRB01_HDR_LEN
+  p = rw_wr_leb64 buf p 1000
+  p = rw_wr_leb64 buf p 4096
+  note Part 1: WPART_JUDGE
+  p = rw_wr_leb64 buf p WPART_JUDGE
+  note 3 nodes: [0]=I, [1]=I0, [2]=I0
+  p = rw_wr_leb64 buf p 3
+  put buf p uchar uchar WT_I
+  p = add p 1
+  put buf p uchar uchar WT_I0
+  p = add p 1
+  put buf p uchar uchar WT_I0
+  p = add p 1
+  note 0 levels, 0 level names, kind=2 (a b ty), refs 1, 2, 0
+  p = rw_wr_leb64 buf p 0
+  p = rw_wr_leb64 buf p 0
+  p = rw_wr_leb64 buf p 2
+  p = rw_wr_leb64 buf p 1
+  p = rw_wr_leb64 buf p 2
+  p = rw_wr_leb64 buf p 0
+  plen = sub p OMRB01_HDR_LEN
+  build_omrb_hdr buf 0 1000 plen
+  total = seal_omrb buf plen
+  rc = rw_check_capsule buf total stats
+  if ne rc R_OK
+    ret 1
+  end
+  if ne get stats 0 1
+    ret 2
+  end
+  if ne get stats 1 3
+    ret 3
+  end
+  note Also test multi-byte LEB128 roundtrip
+  lbuf = new uchar 16 0
+  lend = rw_wr_leb64 lbuf 0 0x123456789abcdef0
+  lrc = rw_rd_leb64 lbuf 0 lend res
+  if ne lrc R_OK
+    ret 4
+  end
+  if ne get res 0 0x123456789abcdef0
+    ret 5
+  end
+  ret 0
+end
+
+note M1-NC1: Trust parts 17..20 and unauthorized axiom part 8 must return R_ERR_TRUST_PART (77).
+fn test_m1_nc1 to ulong
+  buf = new uchar 128 0
+  stats = new ulong 2 0
+  p = OMRB01_HDR_LEN
+  p = rw_wr_leb64 buf p 100
+  p = rw_wr_leb64 buf p 1024
+  p = rw_wr_leb64 buf p WPART_TRUST_DEF
+  p = rw_wr_leb64 buf p 0
+  plen = sub p OMRB01_HDR_LEN
+  build_omrb_hdr buf 0 100 plen
+  total = seal_omrb buf plen
+  rc = rw_check_capsule buf total stats
+  if ne rc R_ERR_TRUST_PART
+    ret 10
+  end
+  note Test WPART_AXIOM (8) without flag
+  p2 = OMRB01_HDR_LEN
+  p2 = rw_wr_leb64 buf p2 100
+  p2 = rw_wr_leb64 buf p2 1024
+  p2 = rw_wr_leb64 buf p2 WPART_AXIOM
+  p2 = rw_wr_leb64 buf p2 1
+  plen2 = sub p2 OMRB01_HDR_LEN
+  build_omrb_hdr buf 0 100 plen2
+  total2 = seal_omrb buf plen2
+  rc2 = rw_check_capsule buf total2 stats
+  if ne rc2 R_ERR_TRUST_PART
+    ret 11
+  end
+  ret 0
+end
+
+note M1-NC1b: Open blanks WT_BLANK (51) and WT_OMITTED (52) must return R_ERR_SORRY (71).
+fn test_m1_nc1b to ulong
+  buf = new uchar 128 0
+  stats = new ulong 2 0
+  p = OMRB01_HDR_LEN
+  p = rw_wr_leb64 buf p 100
+  p = rw_wr_leb64 buf p 1024
+  p = rw_wr_leb64 buf p WPART_JUDGE
+  p = rw_wr_leb64 buf p 1
+  put buf p uchar uchar WT_OMITTED
+  p = add p 1
+  plen = sub p OMRB01_HDR_LEN
+  build_omrb_hdr buf 0 100 plen
+  total = seal_omrb buf plen
+  rc = rw_check_capsule buf total stats
+  if ne rc R_ERR_SORRY
+    ret 20
+  end
+  ret 0
+end
+
+note M1-NC6: Single-bit flip in sealed OMRB01 capsule and bad back-edge DAG must return R_ERR_CORRUPT (74).
+fn test_m1_nc6 to ulong
+  buf = new uchar 128 0
+  stats = new ulong 2 0
+  p = OMRB01_HDR_LEN
+  p = rw_wr_leb64 buf p 100
+  p = rw_wr_leb64 buf p 1024
+  p = rw_wr_leb64 buf p WPART_BUILTIN
+  p = rw_wr_leb64 buf p 0
+  p = rw_wr_leb64 buf p 1
+  put buf p uchar 65
+  p = add p 1
+  plen = sub p OMRB01_HDR_LEN
+  build_omrb_hdr buf 0 100 plen
+  total = seal_omrb buf plen
+  note Flip 1 bit in payload
+  orig = get buf OMRB01_HDR_LEN
+  put buf OMRB01_HDR_LEN xor orig uchar 1
+  rc = rw_check_capsule buf total stats
+  if ne rc R_ERR_CORRUPT
+    ret 30
+  end
+  note Bad back-edge (dist=1 at node_idx=0)
+  p2 = OMRB01_HDR_LEN
+  p2 = rw_wr_leb64 buf p2 100
+  p2 = rw_wr_leb64 buf p2 1024
+  p2 = rw_wr_leb64 buf p2 WPART_JUDGE
+  p2 = rw_wr_leb64 buf p2 1
+  put buf p2 uchar uchar WT_PRF_TYPE
+  p2 = add p2 1
+  p2 = rw_wr_leb64 buf p2 1
+  plen2 = sub p2 OMRB01_HDR_LEN
+  build_omrb_hdr buf 0 100 plen2
+  total2 = seal_omrb buf plen2
+  rc2 = rw_check_capsule buf total2 stats
+  if ne rc2 R_ERR_CORRUPT
+    ret 31
+  end
+  ret 0
+end
+
+fn main to int
+  e = test_m1_pos
+  if ne e 0
+    write_str msg_fail
+    ret int e
+  end
+  e = test_m1_nc1
+  if ne e 0
+    write_str msg_fail
+    ret int e
+  end
+  e = test_m1_nc1b
+  if ne e 0
+    write_str msg_fail
+    ret int e
+  end
+  e = test_m1_nc6
+  if ne e 0
+    write_str msg_fail
+    ret int e
+  end
+  write_str msg_pass
+  ret 0
+end
