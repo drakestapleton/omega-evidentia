@@ -176,6 +176,85 @@ fn test_m1_nc6 to ulong
   ret 0
 end
 
+note M2-POS: Interval/cofibration algebra, clause splitting, agreeing Sys, InS/OutS beta.
+fn test_m2_pos to ulong
+  rc_reset
+  re_reset
+  i0 = rc_iv_zero
+  i1 = rc_iv_one
+  vi = rc_iv_var 0
+  vj = rc_iv_var 1
+  note (i == 0) \/ (i == 1) entails (i == 0) \/ (i == 1)
+  c0 = rc_mk_eq vi i0
+  c1 = rc_mk_eq vi i1
+  disj = rc_mk_or c0 c1
+  if ne rc_entails disj disj 1
+    ret 40
+  end
+  note (i == 0) /\ (i == 1) is Bot and entails anything
+  both = rc_mk_and c0 c1
+  if ne rc_is_bot both 1
+    ret 41
+  end
+  note Subst i := 0 into (i == 0) gives Top
+  sub0 = rc_subst_cof c0 0 i0
+  if ne sub0 COF_TOP
+    ret 42
+  end
+  note Agreeing Sys: [i == 0 -> OutS(InS(42)), i == 1 -> 42]
+  cofs = new ulong 2 0
+  terms = new ulong 2 0
+  t42 = re_mk_const 42
+  tbox = re_mk_ins t42
+  tout = re_mk_outs tbox
+  put cofs 0 c0
+  put cofs 1 c1
+  put terms 0 tout
+  put terms 1 t42
+  if ne re_check_sys_overlaps cofs terms 2 R_OK
+    ret 43
+  end
+  note Disjoint faces (i == 0) vs (i == 1) with different values still agree on empty overlap
+  t99 = re_mk_const 99
+  put terms 1 t99
+  if ne re_check_sys_overlaps cofs terms 2 R_OK
+    ret 44
+  end
+  note Overlapping faces (i == 0) /\ (j == 0) vs (i == 0) with identical reduced terms agree
+  cj0 = rc_mk_eq vj i0
+  put cofs 1 rc_mk_and c0 cj0
+  put terms 1 t42
+  if ne re_check_sys_overlaps cofs terms 2 R_OK
+    ret 45
+  end
+  ret 0
+end
+
+note M2-NC4: Overlapping Sys branches that disagree (42 vs 99) or non-total Sys must return R_ERR_DEFEQ (76).
+fn test_m2_nc4 to ulong
+  rc_reset
+  re_reset
+  i0 = rc_iv_zero
+  vi = rc_iv_var 0
+  vj = rc_iv_var 1
+  c0 = rc_mk_eq vi i0
+  cj0 = rc_mk_eq vj i0
+  cofs = new ulong 2 0
+  terms = new ulong 2 0
+  put cofs 0 c0
+  put cofs 1 cj0
+  put terms 0 re_mk_const 42
+  put terms 1 re_mk_const 99
+  if ne re_check_sys_overlaps cofs terms 2 R_ERR_DEFEQ
+    ret 50
+  end
+  note Non-total Sys: (i == 0) alone does not cover Top
+  if ne re_check_sys_total cofs 1 R_ERR_DEFEQ
+    ret 51
+  end
+  ret 0
+end
+
 fn main to int
   e = test_m1_pos
   if ne e 0
@@ -193,6 +272,16 @@ fn main to int
     ret int e
   end
   e = test_m1_nc6
+  if ne e 0
+    write_str msg_fail
+    ret int e
+  end
+  e = test_m2_pos
+  if ne e 0
+    write_str msg_fail
+    ret int e
+  end
+  e = test_m2_nc4
   if ne e 0
     write_str msg_fail
     ret int e
