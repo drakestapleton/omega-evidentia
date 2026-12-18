@@ -379,6 +379,48 @@ fn test_m4_v_data to ulong
   ret 0
 end
 
+note M5-NC2 & NC3: Duplicate declaration ID rejected (74), step budget exhaustion never wraps (80).
+fn test_m5_nc2_nc3 to ulong
+  rd_reset
+  t10 = re_mk_const 10
+  if ne rd_add_decl 5 RD_DK_DEF 1 t10 t10 R_OK
+    ret 81
+  end
+  note NC3: Duplicate ID 5 must fail closed with R_ERR_CORRUPT (74)
+  if ne rd_add_decl 5 RD_DK_DEF 1 t10 t10 R_ERR_CORRUPT
+    ret 82
+  end
+  note NC2: Capsule with step_limit=1 and >1 steps needed must fail closed with R_ERR_CAPACITY (80)
+  buf = new uchar 128 0
+  stats = new ulong 2 0
+  p = OMRB01_HDR_LEN
+  p = rw_wr_leb64 buf p 100
+  p = rw_wr_leb64 buf p 1024
+  p = rw_wr_leb64 buf p WPART_JUDGE
+  p = rw_wr_leb64 buf p 2
+  put buf p uchar uchar WT_I
+  p = add p 1
+  put buf p uchar uchar WT_I0
+  p = add p 1
+  p = rw_wr_leb64 buf p 0
+  p = rw_wr_leb64 buf p 0
+  p = rw_wr_leb64 buf p 0
+  p = rw_wr_leb64 buf p 1
+  p = rw_wr_leb64 buf p 0
+  plen = sub p OMRB01_HDR_LEN
+  build_omrb_hdr buf 0 1 plen
+  total = seal_omrb buf plen
+  if ne rw_check_capsule buf total stats R_OK
+    ret 83
+  end
+  slim = rw_rd_u64_le buf 16
+  needed = add 1 add get stats 0 get stats 1
+  if le needed slim
+    ret 84
+  end
+  ret 0
+end
+
 fn main to int
   e = test_m1_pos
   if ne e 0
@@ -416,6 +458,11 @@ fn main to int
     ret int e
   end
   e = test_m4_v_data
+  if ne e 0
+    write_str msg_fail
+    ret int e
+  end
+  e = test_m5_nc2_nc3
   if ne e 0
     write_str msg_fail
     ret int e

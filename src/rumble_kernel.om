@@ -1,0 +1,181 @@
+om2
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Copyright 2026 M. Drake Stapleton (omega-evidentia)
+note src/rumble_kernel.om -- Unified cold zero-cache Cartesian cubical verifier CLI.
+note Modes: --verify-omrb <path> [--allow-axioms] | --verify-wire <path> [--allow-axioms]
+
+const RK_FBUF_MAX ulong 1048576
+
+global rk_fbuf uchar 1048576
+
+text rk_msg_ok    "RUMBLE VERIFIED OK\n"
+text rk_msg_fail  "RUMBLE VERIFY FAIL\n"
+text rk_msg_usage "usage: rumble_kernel --verify-omrb|--verify-wire <file> [--allow-axioms]\n"
+text rk_flg_omrb  "--verify-omrb"
+text rk_flg_wire  "--verify-wire"
+text rk_flg_ax    "--allow-axioms"
+
+fn rk_streq a view uchar * alen ulong b view uchar * to ulong
+  if ne alen len b
+    ret 0
+  end
+  for i ulong alen bound 4096
+    if ne get a i get b i
+      ret 0
+    end
+  end
+  ret 1
+end
+
+fn rk_cold_reset to void
+  rc_reset
+  re_reset
+  rk_reset
+  rv_reset
+  rd_reset
+end
+
+note Overflow-safe step budget decrement (NC2: never wraps 0 -> 2^64-1).
+fn rk_consume_step budget edit ulong 1 cost ulong to ulong
+  avail = get budget 0
+  if lt avail cost
+    ret R_ERR_CAPACITY
+  end
+  put budget 0 sub avail cost
+  ret R_OK
+end
+
+note Read file into rk_fbuf; returns total bytes or sets err_out[0].
+fn rk_read_file path view uchar * plen ulong err_out edit ulong 1 to ulong
+  note Null-terminate path copy for fopen
+  pbuf = new uchar 1024 0
+  if ge plen 1024
+    put err_out 0 R_ERR_CAPACITY
+    ret 0
+  end
+  for i ulong plen bound 1024
+    put pbuf i get path i
+  end
+  put pbuf plen uchar 0
+  fd = fopen pbuf 0 plen 0 0
+  if lt fd 0
+    put err_out 0 R_ERR_CORRUPT
+    ret 0
+  end
+  total = ulong 0
+  while lt total RK_FBUF_MAX bound 1024
+    want = sub RK_FBUF_MAX total
+    if gt want 65536
+      want = 65536
+    end
+    got = read int fd rk_fbuf total want
+    if lt got 0
+      fc = fclose int fd
+      put err_out 0 R_ERR_CORRUPT
+      ret 0
+    end
+    if eq got 0
+      break
+    end
+    total = add total ulong got
+  end
+  fc2 = fclose int fd
+  put err_out 0 R_OK
+  ret total
+end
+
+note Cold-verify an OMRB01 capsule buffer of length total.
+fn rk_verify_omrb_buf buf view uchar * total ulong allow_ax_cli ulong to ulong
+  rk_cold_reset
+  stats = new ulong 2 0
+  budget = new ulong 1 0
+  rc = rw_check_capsule buf total stats
+  if ne rc R_OK
+    ret rc
+  end
+  flags = rw_rd_u32_le buf 12
+  if ne and flags RFLAG_ALLOW_AXIOMS 0
+    if eq allow_ax_cli 0
+      ret R_ERR_UNDECL_AX
+    end
+  end
+  slim = rw_rd_u64_le buf 16
+  put budget 0 slim
+  steps_needed = add 1 add get stats 0 get stats 1
+  ret rk_consume_step budget steps_needed
+end
+
+note Cold-verify a raw wire.md frame buffer of length total.
+fn rk_verify_wire_buf buf view uchar * total ulong allow_ax_cli ulong to ulong
+  rk_cold_reset
+  stats = new ulong 2 0
+  budget = new ulong 1 0
+  rc = rw_validate_frame buf 0 total allow_ax_cli stats
+  if ne rc R_OK
+    ret rc
+  end
+  res = new ulong 2 0
+  rc2 = rw_rd_leb64 buf 0 total res
+  if ne rc2 R_OK
+    ret rc2
+  end
+  put budget 0 get res 0
+  steps_needed = add 1 add get stats 0 get stats 1
+  ret rk_consume_step budget steps_needed
+end
+
+fn main to int
+  argc = argcnt
+  if lt argc 3
+    w = write 1 rk_msg_usage 0 len rk_msg_usage
+    ret 2
+  end
+  a1 = new uchar 256 0
+  a2 = new uchar 1024 0
+  a3 = new uchar 256 0
+  l1 = argread 1 a1 0 256
+  l2 = argread 2 a2 0 1024
+  if or lt l1 0 lt l2 0
+    w = write 1 rk_msg_usage 0 len rk_msg_usage
+    ret 2
+  end
+  mode = ulong 0
+  if eq rk_streq a1 ulong l1 rk_flg_omrb 1
+    mode = 1
+  else
+    if eq rk_streq a1 ulong l1 rk_flg_wire 1
+      mode = 2
+    end
+  end
+  if eq mode 0
+    w = write 1 rk_msg_usage 0 len rk_msg_usage
+    ret 2
+  end
+  allow_ax = ulong 0
+  if ge argc 4
+    l3 = argread 3 a3 0 256
+    if gt l3 0
+      if eq rk_streq a3 ulong l3 rk_flg_ax 1
+        allow_ax = 1
+      end
+    end
+  end
+  err = new ulong 1 0
+  fsize = rk_read_file a2 ulong l2 err
+  if ne get err 0 R_OK
+    w = write 1 rk_msg_fail 0 len rk_msg_fail
+    ret int get err 0
+  end
+  rc = R_ERR_CORRUPT
+  if eq mode 1
+    rc = rk_verify_omrb_buf rk_fbuf fsize allow_ax
+  else
+    rc = rk_verify_wire_buf rk_fbuf fsize allow_ax
+  end
+  if eq rc R_OK
+    w = write 1 rk_msg_ok 0 len rk_msg_ok
+    ret 0
+  end
+  w = write 1 rk_msg_fail 0 len rk_msg_fail
+  ret int rc
+end
