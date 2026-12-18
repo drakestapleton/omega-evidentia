@@ -98,21 +98,59 @@ build/gate_rumble: build/gate_rumble.om $(OMC)
 	chmod 755 $@.tmp
 	mv $@.tmp $@
 
+build/rumble_front.om: src/rumble_wire.om src/rumble_front.om
+	mkdir -p build
+	printf 'om2\n' > $@
+	for f in src/rumble_wire.om src/rumble_front.om; do \
+		sed '1{/^om2$$/d;}' "$$f" >> $@; \
+		printf '\n' >> $@; \
+	done
+
+build/rumble_front: build/rumble_front.om $(OMC)
+	$(TIMEOUT) "$(OMC)" < $< > $@.tmp
+	chmod 755 $@.tmp
+	mv $@.tmp $@
+
 build/macos/rumble_kernel.om: build/rumble_kernel.om
 	mkdir -p build/macos
 	printf 'target a64macos\n' > $@
-	cat $< >> $@
+	sed '/^[ ]*note LINUX_MAP_BEGIN$$/,/^[ ]*note LINUX_MAP_END$$/d' $< >> $@
+
+build/macos/rumble_front.om: build/rumble_front.om
+	mkdir -p build/macos
+	printf 'target a64macos\n' > $@
+	sed '/^[ ]*note LINUX_MAP_BEGIN$$/,/^[ ]*note LINUX_MAP_END$$/d' $< >> $@
 
 build/macos/gate_rumble.om: build/gate_rumble.om
 	mkdir -p build/macos
 	printf 'target a64macos\n' > $@
-	cat $< >> $@
+	sed '/^[ ]*note LINUX_MAP_BEGIN$$/,/^[ ]*note LINUX_MAP_END$$/d' $< >> $@
 
-rumble: build/rumble_kernel build/gate_rumble
-rumble-macos: build/macos/rumble_kernel build/macos/gate_rumble
+rumble: build/rumble_kernel build/rumble_front build/gate_rumble
+rumble-macos: build/macos/rumble_kernel build/macos/rumble_front build/macos/gate_rumble
 
-check-rumble: build/gate_rumble
-	$(TIMEOUT) ./build/gate_rumble
+check-rumble: rumble
+	@set -e; dir=$$(mktemp -d build/rumble.XXXXXXXX); \
+	$(TIMEOUT) ./build/gate_rumble; \
+	$(TIMEOUT) ./build/rumble_front --emit-demo "$$dir/demo.omrb"; \
+	$(TIMEOUT) ./build/rumble_kernel --verify-omrb "$$dir/demo.omrb"; \
+	$(TIMEOUT) ./build/rumble_front --emit-bad-trust "$$dir/bad.omrb"; \
+	rc=0; $(TIMEOUT) ./build/rumble_kernel --verify-omrb "$$dir/bad.omrb" || rc=$$?; test "$$rc" = 77; \
+	cp "$$dir/demo.omrb" "$$dir/corrupt.omrb"; \
+	printf '\xff' | dd of="$$dir/corrupt.omrb" bs=1 seek=33 count=1 conv=notrunc status=none; \
+	rc=0; $(TIMEOUT) ./build/rumble_kernel --verify-omrb "$$dir/corrupt.omrb" || rc=$$?; test "$$rc" = 74; \
+	rm -rf "$$dir"; \
+	printf 'Rumble CLI + gate checks passed\n'
 
-check-rumble-macos: build/macos/gate_rumble
-	$(TIMEOUT) ./build/macos/gate_rumble
+check-rumble-macos: rumble-macos
+	@set -e; dir=$$(mktemp -d build/rumble.XXXXXXXX); \
+	$(TIMEOUT) ./build/macos/gate_rumble; \
+	$(TIMEOUT) ./build/macos/rumble_front --emit-demo "$$dir/demo.omrb"; \
+	$(TIMEOUT) ./build/macos/rumble_kernel --verify-omrb "$$dir/demo.omrb"; \
+	$(TIMEOUT) ./build/macos/rumble_front --emit-bad-trust "$$dir/bad.omrb"; \
+	rc=0; $(TIMEOUT) ./build/macos/rumble_kernel --verify-omrb "$$dir/bad.omrb" || rc=$$?; test "$$rc" = 77; \
+	cp "$$dir/demo.omrb" "$$dir/corrupt.omrb"; \
+	printf '\xff' | dd of="$$dir/corrupt.omrb" bs=1 seek=33 count=1 conv=notrunc status=none; \
+	rc=0; $(TIMEOUT) ./build/macos/rumble_kernel --verify-omrb "$$dir/corrupt.omrb" || rc=$$?; test "$$rc" = 74; \
+	rm -rf "$$dir"; \
+	printf 'Rumble macOS CLI + gate checks passed\n'

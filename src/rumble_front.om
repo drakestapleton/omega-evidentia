@@ -1,0 +1,132 @@
+om2
+note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note Copyright 2026 M. Drake Stapleton (omega-evidentia)
+note src/rumble_front.om -- Minimal explicit-term frontend emitting OMRB01 capsules.
+note Strictly untrusted: only rumble_kernel admits emitted capsules.
+
+text rf_msg_usage "usage: rumble_front --emit-demo|--emit-bad-trust <out.omrb>\n"
+text rf_msg_ok    "RUMBLE_FRONT EMITTED OK\n"
+text rf_flg_demo  "--emit-demo"
+text rf_flg_bad   "--emit-bad-trust"
+
+fn rf_streq a view uchar * alen ulong b view uchar * to ulong
+  if ne alen len b
+    ret 0
+  end
+  for i ulong alen bound 4096
+    if ne get a i get b i
+      ret 0
+    end
+  end
+  ret 1
+end
+
+fn rf_wr_hdr buf edit uchar * flags ulong slim ulong plen ulong to void
+  put buf 0 uchar 0x4f
+  put buf 1 uchar 0x4d
+  put buf 2 uchar 0x52
+  put buf 3 uchar 0x42
+  put buf 4 uchar 0x30
+  put buf 5 uchar 0x31
+  rw_wr_u16_le buf 6 OMRB01_VERSION
+  rw_wr_u32_le buf 8 PROFILE_CART_CUBICAL
+  rw_wr_u32_le buf 12 flags
+  rw_wr_u64_le buf 16 slim
+  rw_wr_u64_le buf 24 plen
+end
+
+fn rf_emit_file path view uchar * plen_path ulong buf view uchar * total ulong to ulong
+  pbuf = new uchar 1024 0
+  if ge plen_path 1024
+    ret 1
+  end
+  for i ulong plen_path bound 1024
+    put pbuf i get path i
+  end
+  put pbuf plen_path uchar 0
+  flags = int 577
+  fd = fopen pbuf 0 plen_path flags 420
+  if lt fd 0
+    ret 2
+  end
+  w = write int fd buf 0 total
+  fc = fclose int fd
+  if ne w long total
+    ret 3
+  end
+  ret 0
+end
+
+fn rf_build_demo buf edit uchar * to ulong
+  p = OMRB01_HDR_LEN
+  p = rw_wr_leb64 buf p 1000
+  p = rw_wr_leb64 buf p 4096
+  p = rw_wr_leb64 buf p WPART_JUDGE
+  p = rw_wr_leb64 buf p 3
+  put buf p uchar uchar WT_I
+  p = add p 1
+  put buf p uchar uchar WT_I0
+  p = add p 1
+  put buf p uchar uchar WT_I0
+  p = add p 1
+  p = rw_wr_leb64 buf p 0
+  p = rw_wr_leb64 buf p 0
+  p = rw_wr_leb64 buf p 2
+  p = rw_wr_leb64 buf p 1
+  p = rw_wr_leb64 buf p 2
+  p = rw_wr_leb64 buf p 0
+  plen = sub p OMRB01_HDR_LEN
+  rf_wr_hdr buf 0 1000 plen
+  body_end = add OMRB01_HDR_LEN plen
+  tag = rw_fnv64 buf 0 body_end
+  rw_wr_u64_le buf body_end tag
+  ret add body_end OMRB01_TRL_LEN
+end
+
+fn rf_build_bad_trust buf edit uchar * to ulong
+  p = OMRB01_HDR_LEN
+  p = rw_wr_leb64 buf p 1000
+  p = rw_wr_leb64 buf p 4096
+  p = rw_wr_leb64 buf p WPART_TRUST_DEF
+  p = rw_wr_leb64 buf p 0
+  plen = sub p OMRB01_HDR_LEN
+  rf_wr_hdr buf 0 1000 plen
+  body_end = add OMRB01_HDR_LEN plen
+  tag = rw_fnv64 buf 0 body_end
+  rw_wr_u64_le buf body_end tag
+  ret add body_end OMRB01_TRL_LEN
+end
+
+fn main to int
+  argc = argcnt
+  if lt argc 3
+    w = write 1 rf_msg_usage 0 len rf_msg_usage
+    ret 2
+  end
+  a1 = new uchar 256 0
+  a2 = new uchar 1024 0
+  l1 = argread 1 a1 0 256
+  l2 = argread 2 a2 0 1024
+  if or lt l1 0 lt l2 0
+    w = write 1 rf_msg_usage 0 len rf_msg_usage
+    ret 2
+  end
+  buf = new uchar 512 0
+  total = ulong 0
+  if eq rf_streq a1 ulong l1 rf_flg_demo 1
+    total = rf_build_demo buf
+  else
+    if eq rf_streq a1 ulong l1 rf_flg_bad 1
+      total = rf_build_bad_trust buf
+    else
+      w = write 1 rf_msg_usage 0 len rf_msg_usage
+      ret 2
+    end
+  end
+  rc = rf_emit_file a2 ulong l2 buf total
+  if ne rc 0
+    ret int rc
+  end
+  w2 = write 1 rf_msg_ok 0 len rf_msg_ok
+  ret 0
+end
