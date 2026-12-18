@@ -255,6 +255,59 @@ fn test_m2_nc4 to ulong
   ret 0
 end
 
+note M3-POS & NC: Coe/HCom/Box/Cap reductions + tube/cap mismatch negative control.
+fn test_m3_kan to ulong
+  rc_reset
+  re_reset
+  rk_reset
+  i0 = rc_iv_zero
+  i1 = rc_iv_one
+  vi = rc_iv_var 0
+  t77 = re_mk_const 77
+  t88 = re_mk_const 88
+  lconst = rk_mk_line_const t77
+  note Coe r r A a -> a
+  c_deg = rk_mk_coe i0 i0 lconst t77
+  if ne rk_whnf c_deg t77
+    ret 60
+  end
+  note Coe 0 1 (\_. A) a -> a
+  c_const = rk_mk_coe i0 i1 lconst t77
+  if ne rk_whnf c_const t77
+    ret 61
+  end
+  note HCom 0 0 A phi u cap0 -> cap0
+  h_deg = rk_mk_hcom i0 i0 t77 COF_TOP t88 t77
+  if ne rk_whnf h_deg t77
+    ret 62
+  end
+  note HCom 0 1 A Top tube_s cap0 -> tube_s
+  h_top = rk_mk_hcom i0 i1 t77 COF_TOP t88 t77
+  if ne rk_whnf h_top t88
+    ret 63
+  end
+  note Cap (Box ... cap0) -> cap0
+  bx = rk_mk_box i0 i1 COF_TOP t88 t77
+  cp = rk_mk_cap i0 i1 COF_TOP bx
+  if ne rk_whnf cp t77
+    ret 64
+  end
+  note Agreeing tube/cap boundary passes
+  cofs = new ulong 1 0
+  tr0 = new ulong 1 0
+  put cofs 0 rc_mk_eq vi i0
+  put tr0 0 t77
+  if ne rk_check_hcom_cap cofs tr0 1 t77 R_OK
+    ret 65
+  end
+  note NC: Mismatched tube/cap boundary must return R_ERR_DEFEQ (76)
+  put tr0 0 t88
+  if ne rk_check_hcom_cap cofs tr0 1 t77 R_ERR_DEFEQ
+    ret 66
+  end
+  ret 0
+end
+
 fn main to int
   e = test_m1_pos
   if ne e 0
@@ -282,6 +335,11 @@ fn main to int
     ret int e
   end
   e = test_m2_nc4
+  if ne e 0
+    write_str msg_fail
+    ret int e
+  end
+  e = test_m3_kan
   if ne e 0
     write_str msg_fail
     ret int e
