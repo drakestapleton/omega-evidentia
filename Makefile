@@ -5,8 +5,18 @@ MAC_OMC ?= $(HOME)/.local/bin/omc
 SOURCE ?= specs/native/core.evp
 BASE ?=
 UNITS := evidentia_store evidentia_kernel_v2
+RUMBLE_MODS := \
+	src/rumble_wire.om \
+	src/rumble_cof.om \
+	src/rumble_ext.om \
+	src/rumble_kan.om \
+	src/rumble_v.om \
+	src/rumble_data.om \
+	src/rumble_kernel.om
+RUMBLE_LIB_MODS := $(filter-out src/rumble_kernel.om,$(RUMBLE_MODS))
+TIMEOUT ?= timeout --kill-after=10s 120s
 .DELETE_ON_ERROR:
-.PHONY: native native-macos prove prove-macos check-native check-native-macos
+.PHONY: native native-macos prove prove-macos check-native check-native-macos rumble rumble-macos check-rumble check-rumble-macos
 native: $(addprefix build/,$(UNITS))
 native-macos: $(addprefix build/macos/,$(UNITS))
 
@@ -61,3 +71,48 @@ check-native check-native-macos:
 	rc=0; "$$kernel" --verify-v2 "$$dir/shadow" || rc=$$?; test "$$rc" = 75; \
 	rc=0; "$$kernel" --verify-v2 "$$dir/circular" || rc=$$?; test "$$rc" = 75; \
 	printf 'Native proof tests passed in %s\n' "$$dir"
+
+build/rumble_kernel.om: $(wildcard src/rumble_*.om)
+	mkdir -p build
+	printf 'om2\n' > $@
+	for f in $(filter $(wildcard src/rumble_*.om),$(RUMBLE_MODS)); do \
+		sed '1{/^om2$$/d;}' "$$f" >> $@; \
+		printf '\n' >> $@; \
+	done
+
+build/gate_rumble.om: $(wildcard src/rumble_*.om) tests/gate_rumble.om
+	mkdir -p build
+	printf 'om2\n' > $@
+	for f in $(filter $(wildcard src/rumble_*.om),$(RUMBLE_LIB_MODS)) tests/gate_rumble.om; do \
+		sed '1{/^om2$$/d;}' "$$f" >> $@; \
+		printf '\n' >> $@; \
+	done
+
+build/rumble_kernel: build/rumble_kernel.om $(OMC)
+	$(TIMEOUT) "$(OMC)" < $< > $@.tmp
+	chmod 755 $@.tmp
+	mv $@.tmp $@
+
+build/gate_rumble: build/gate_rumble.om $(OMC)
+	$(TIMEOUT) "$(OMC)" < $< > $@.tmp
+	chmod 755 $@.tmp
+	mv $@.tmp $@
+
+build/macos/rumble_kernel.om: build/rumble_kernel.om
+	mkdir -p build/macos
+	printf 'target a64macos\n' > $@
+	cat $< >> $@
+
+build/macos/gate_rumble.om: build/gate_rumble.om
+	mkdir -p build/macos
+	printf 'target a64macos\n' > $@
+	cat $< >> $@
+
+rumble: build/rumble_kernel build/gate_rumble
+rumble-macos: build/macos/rumble_kernel build/macos/gate_rumble
+
+check-rumble: build/gate_rumble
+	$(TIMEOUT) ./build/gate_rumble
+
+check-rumble-macos: build/macos/gate_rumble
+	$(TIMEOUT) ./build/macos/gate_rumble
