@@ -134,8 +134,18 @@ check-rumble: rumble
 	$(TIMEOUT) ./build/gate_rumble; \
 	$(TIMEOUT) ./build/rumble_front --emit-demo "$$dir/demo.omrb"; \
 	$(TIMEOUT) ./build/rumble_kernel --verify-omrb "$$dir/demo.omrb"; \
+	$(TIMEOUT) ./build/rumble_front --emit-circle-s1 "$$dir/s1.omrb"; \
+	$(TIMEOUT) ./build/rumble_kernel --verify-omrb "$$dir/s1.omrb"; \
+	$(TIMEOUT) ./build/rumble_front --emit-vtype-univalence "$$dir/vtype.omrb"; \
+	$(TIMEOUT) ./build/rumble_kernel --verify-omrb "$$dir/vtype.omrb"; \
+	$(TIMEOUT) ./build/rumble_front --emit-kan-hcom "$$dir/hcom.omrb"; \
+	$(TIMEOUT) ./build/rumble_kernel --verify-omrb "$$dir/hcom.omrb"; \
 	$(TIMEOUT) ./build/rumble_front --emit-bad-trust "$$dir/bad.omrb"; \
 	rc=0; $(TIMEOUT) ./build/rumble_kernel --verify-omrb "$$dir/bad.omrb" || rc=$$?; test "$$rc" = 77; \
+	$(TIMEOUT) ./build/rumble_front --emit-bad-s1-boundary "$$dir/bad_s1.omrb"; \
+	rc=0; $(TIMEOUT) ./build/rumble_kernel --verify-omrb "$$dir/bad_s1.omrb" || rc=$$?; test "$$rc" = 78; \
+	$(TIMEOUT) ./build/rumble_front --emit-bad-vtype-endpoint "$$dir/bad_vt.omrb"; \
+	rc=0; $(TIMEOUT) ./build/rumble_kernel --verify-omrb "$$dir/bad_vt.omrb" || rc=$$?; test "$$rc" = 76; \
 	cp "$$dir/demo.omrb" "$$dir/corrupt.omrb"; \
 	printf '\xff' | dd of="$$dir/corrupt.omrb" bs=1 seek=33 count=1 conv=notrunc status=none; \
 	rc=0; $(TIMEOUT) ./build/rumble_kernel --verify-omrb "$$dir/corrupt.omrb" || rc=$$?; test "$$rc" = 74; \
@@ -147,8 +157,18 @@ check-rumble-macos: rumble-macos
 	$(TIMEOUT) ./build/macos/gate_rumble; \
 	$(TIMEOUT) ./build/macos/rumble_front --emit-demo "$$dir/demo.omrb"; \
 	$(TIMEOUT) ./build/macos/rumble_kernel --verify-omrb "$$dir/demo.omrb"; \
+	$(TIMEOUT) ./build/macos/rumble_front --emit-circle-s1 "$$dir/s1.omrb"; \
+	$(TIMEOUT) ./build/macos/rumble_kernel --verify-omrb "$$dir/s1.omrb"; \
+	$(TIMEOUT) ./build/macos/rumble_front --emit-vtype-univalence "$$dir/vtype.omrb"; \
+	$(TIMEOUT) ./build/macos/rumble_kernel --verify-omrb "$$dir/vtype.omrb"; \
+	$(TIMEOUT) ./build/macos/rumble_front --emit-kan-hcom "$$dir/hcom.omrb"; \
+	$(TIMEOUT) ./build/macos/rumble_kernel --verify-omrb "$$dir/hcom.omrb"; \
 	$(TIMEOUT) ./build/macos/rumble_front --emit-bad-trust "$$dir/bad.omrb"; \
 	rc=0; $(TIMEOUT) ./build/macos/rumble_kernel --verify-omrb "$$dir/bad.omrb" || rc=$$?; test "$$rc" = 77; \
+	$(TIMEOUT) ./build/macos/rumble_front --emit-bad-s1-boundary "$$dir/bad_s1.omrb"; \
+	rc=0; $(TIMEOUT) ./build/macos/rumble_kernel --verify-omrb "$$dir/bad_s1.omrb" || rc=$$?; test "$$rc" = 78; \
+	$(TIMEOUT) ./build/macos/rumble_front --emit-bad-vtype-endpoint "$$dir/bad_vt.omrb"; \
+	rc=0; $(TIMEOUT) ./build/macos/rumble_kernel --verify-omrb "$$dir/bad_vt.omrb" || rc=$$?; test "$$rc" = 76; \
 	cp "$$dir/demo.omrb" "$$dir/corrupt.omrb"; \
 	printf '\xff' | dd of="$$dir/corrupt.omrb" bs=1 seek=33 count=1 conv=notrunc status=none; \
 	rc=0; $(TIMEOUT) ./build/macos/rumble_kernel --verify-omrb "$$dir/corrupt.omrb" || rc=$$?; test "$$rc" = 74; \
