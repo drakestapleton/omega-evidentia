@@ -6952,6 +6952,23 @@ fn dtt_step_defeq_core a1 uint b1 uint to ulong
   dia = head_def_decl_idx a1
   dib = head_def_decl_idx b1
   if and eq dia ulong 0xffffffffffffffff eq dib ulong 0xffffffffffffffff
+    a2 = a1
+    b2 = b1
+    if eq can_whnf1_head a1 1
+      a2 = proj_reduce_head a1
+      if eq a2 ERR_U32
+        ret K_ERR_CAPACITY
+      end
+    end
+    if eq can_whnf1_head b1 1
+      b2 = proj_reduce_head b1
+      if eq b2 ERR_U32
+        ret K_ERR_CAPACITY
+      end
+    end
+    if or ne a2 a1 ne b2 b1
+      ret wk_push OP_DEFEQ_CORE a2 b2 uint 0 uint 0
+    end
     if eq try_match_k_rec a1 1
       rc = wk_push OP_K_APPLY_A get kRedArgs 2 b1 a1 uint 0
       if ne rc K_OK
@@ -6988,26 +7005,18 @@ fn dtt_step_defeq_core a1 uint b1 uint to ulong
       end
       ret wk_push OP_INFER a1 uint 0 uint 0 uint 0
     end
-    a2 = a1
-    b2 = b1
-    if eq can_whnf1_head a1 1
-      a2 = proj_reduce_head a1
-      if eq a2 ERR_U32
-        ret K_ERR_CAPACITY
-      end
-    end
-    if eq can_whnf1_head b1 1
-      b2 = proj_reduce_head b1
-      if eq b2 ERR_U32
-        ret K_ERR_CAPACITY
-      end
-    end
-    if or ne a2 a1 ne b2 b1
-      ret wk_push OP_DEFEQ_CORE a2 b2 uint 0 uint 0
-    end
     ret res_push uint 0
   end
   if eq dib ulong 0xffffffffffffffff
+    if eq can_whnf1_head b1 1
+      b2p = proj_reduce_head b1
+      if eq b2p ERR_U32
+        ret K_ERR_CAPACITY
+      end
+      if ne b2p b1
+        ret wk_push OP_DEFEQ_CORE a1 b2p uint 0 uint 0
+      end
+    end
     if gt try_match_struct_eta b1 0
       f0 = unwrap_mdata get sEtaArgs 0
       if eq get gExKind ulong f0 EX2_PROJ
@@ -7029,6 +7038,15 @@ fn dtt_step_defeq_core a1 uint b1 uint to ulong
     ret wk_push OP_DEFEQ_CORE a2 b1 uint 0 uint 0
   end
   if eq dia ulong 0xffffffffffffffff
+    if eq can_whnf1_head a1 1
+      a2p = proj_reduce_head a1
+      if eq a2p ERR_U32
+        ret K_ERR_CAPACITY
+      end
+      if ne a2p a1
+        ret wk_push OP_DEFEQ_CORE a2p b1 uint 0 uint 0
+      end
+    end
     if gt try_match_struct_eta a1 0
       f0 = unwrap_mdata get sEtaArgs 0
       if eq get gExKind ulong f0 EX2_PROJ
