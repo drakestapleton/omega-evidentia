@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+# SPDX-License-Identifier: MIT
 # Copyright 2026 M. Drake Stapleton (Omega Evidentia)
 #
 # Native verification gate for Omega Evidentia Milestones 1 through 3.
@@ -13,7 +13,7 @@ cd "$ROOT"
 
 OMC_BIN="${OMC_BIN:-/home/drakestapleton/omega-mv/seed/out/omc}"
 OMC_PIN="6ac2b1e7bd9b37f8800a0199960f9cb8170707d9fc58f51f3f00125a2d070173"
-LICENSE_PIN="c4cdd93ac70fe25b664c71dff5380032ad3d6b0b4474c43ad4d0edf7c7881fb2"
+LICENSE_PIN="610fb442aefb71c9272d5b4b2cf484107e033c31d0c9fb7607cb2ec59e97f6cb"
 INSPECTOR="${INSPECTOR:-/home/drakestapleton/.local/bin/omega-inspector}"
 OMEGA_PROC="${OMEGA_PROC:-/home/drakestapleton/.local/bin/omega-proc}"
 NG_BIN="${NG_BIN:-/home/drakestapleton/workspace/p2126/bin/ng}"
@@ -80,7 +80,7 @@ if [ "$got_lic" != "$LICENSE_PIN" ]; then
   exit 1
 fi
 test -s NOTICE
-echo "PASS [license_notice]: canonical Apache-2.0 WITH LLVM-exception + NOTICE"
+echo "PASS [license_notice]: canonical MIT + NOTICE"
 
 if grep -rnP '[\x{2013}\x{2014}]' README.md specs/ docs/ 2>/dev/null; then
   echo "FAIL: em/en dash found in markdown/specs" >&2

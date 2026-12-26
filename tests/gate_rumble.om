@@ -1,4 +1,4 @@
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Copyright 2026 M. Drake Stapleton (omega-evidentia / omega-rumble)
 note tests/gate_rumble.om -- Positive and negative-control gate for Rumble cubical kernel.
 

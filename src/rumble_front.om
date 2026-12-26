@@ -1,5 +1,5 @@
 om2
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Copyright 2026 M. Drake Stapleton (omega-evidentia)
 note src/rumble_front.om -- Minimal explicit-term frontend emitting OMRB01 capsules.
 note Strictly untrusted: only rumble_kernel admits emitted capsules.

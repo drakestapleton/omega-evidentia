@@ -1,5 +1,5 @@
 om2
-note SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+note SPDX-License-Identifier: MIT
 note Copyright 2026 M. Drake Stapleton (omega-rumble)
 note src/rumble_wire.om -- Strict LEB128 wire.md and OMRB01 capsule decoder.
 note Zero mutable cache, rejects trust parts 17..20 and open blanks 51..52.
