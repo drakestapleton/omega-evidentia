@@ -67,7 +67,7 @@ flag is accepted for compatibility. Native verification is the default.
 
 ## Public Repositories
 
-- [Canonical Interplane repository](https://interplane.io/drakestapleton/omega-evidentia)
+- [Canonical GitHub repository](https://github.com/drakestapleton/omega-evidentia)
 - **GitHub Mirror:** https://github.com/drakestapleton/omega-evidentia
 - **Flagship Scientific Consumer (`accelerated-cure` v2):** https://github.com/drakestapleton/accelerated-cure
 
